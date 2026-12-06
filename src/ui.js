@@ -2,108 +2,105 @@ import { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg';
-import { C } from './theme';
+import { C, glow } from './theme';
 
 export function Background({ children }) {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <LinearGradient colors={['rgba(139,92,246,0.35)', 'transparent']} style={s.blobTop} />
-      <LinearGradient colors={['transparent', 'rgba(52,211,153,0.18)']} style={s.blobBottom} />
+      <LinearGradient colors={['rgba(31,162,255,0.28)', 'transparent']} start={{ x: 1, y: 0 }} end={{ x: 0.3, y: 0.5 }} style={s.glowTop} />
+      <LinearGradient colors={['transparent', 'rgba(255,46,136,0.22)']} start={{ x: 0.7, y: 0.5 }} end={{ x: 0, y: 1 }} style={s.glowBottom} />
       {children}
     </View>
   );
 }
 
-export const Glass = ({ children, style }) => <View style={[s.glass, style]}>{children}</View>;
+export const Panel = ({ children, style, color }) => (
+  <View style={[s.panel, color && { borderColor: color, ...glow(color, 10) }, style]}>{children}</View>
+);
+
+export const Label = ({ children, color = C.muted, style }) => (
+  <Text style={[{ color, fontSize: 11, fontWeight: '800', letterSpacing: 2 }, style]}>{String(children).toUpperCase()}</Text>
+);
 
 export function Btn({ title, onPress, soft, disabled, style }) {
   return (
-    <Pressable onPress={onPress} disabled={disabled} style={({ pressed }) => [s.btn, soft && s.btnSoft, (pressed || disabled) && { opacity: 0.6 }, style]}>
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [s.btn, soft && s.btnSoft, !soft && glow(C.blue, 12), (pressed || disabled) && { opacity: 0.55 }, style]}
+    >
       <Text style={[s.btnText, soft && { color: C.text }]}>{title}</Text>
     </Pressable>
   );
 }
 
+// Thin glowing line with a tick at the target
 export function Bar({ value, color, target }) {
   return (
     <View style={s.track}>
-      <View style={[s.fill, { width: `${Math.min(100, Math.max(0, value))}%`, backgroundColor: color }]} />
-      <View style={[s.mark, { left: `${target}%` }]} />
+      <View style={[s.fill, { width: `${Math.min(100, Math.max(0, value))}%`, backgroundColor: color }, glow(color, 8)]} />
+      <View style={[s.tick, { left: `${target}%` }]} />
     </View>
   );
 }
 
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-
-export function Ring({ value, color, size = 190, label, sub }) {
-  const r = (size - 24) / 2;
-  const circ = 2 * Math.PI * r;
-  const progress = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.timing(progress, { toValue: Math.min(100, value) / 100, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-  }, [value]);
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-        <Defs>
-          <SvgGradient id="g" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={C.violet} />
-            <Stop offset="1" stopColor={color} />
-          </SvgGradient>
-        </Defs>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.08)" strokeWidth={14} fill="none" />
-        <AnimatedCircle
-          cx={size / 2} cy={size / 2} r={r} stroke="url(#g)" strokeWidth={14} fill="none" strokeLinecap="round"
-          strokeDasharray={circ} strokeDashoffset={progress.interpolate({ inputRange: [0, 1], outputRange: [circ, 0] })}
-          rotation="-90" origin={`${size / 2}, ${size / 2}`}
-        />
-      </Svg>
-      <Text style={{ color: C.text, fontSize: 38, fontWeight: '800' }}>{label}</Text>
-      <Text style={{ color: C.muted }}>{sub}</Text>
-    </View>
-  );
-}
-
-// First-run loading: a ring of light that breathes, so waiting feels alive
+// First-run loading: two counter-rotating rings, cerulean and rose
 export function Awakening({ text }) {
-  const spin = useRef(new Animated.Value(0)).current;
+  const a = useRef(new Animated.Value(0)).current;
   const pulse = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(Animated.timing(spin, { toValue: 1, duration: 3200, easing: Easing.linear, useNativeDriver: true })).start();
+    Animated.loop(Animated.timing(a, { toValue: 1, duration: 3000, easing: Easing.linear, useNativeDriver: true })).start();
     Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 1, duration: 1400, useNativeDriver: true }),
-      Animated.timing(pulse, { toValue: 0, duration: 1400, useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 1, duration: 1300, useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 0, duration: 1300, useNativeDriver: true }),
     ])).start();
   }, []);
-  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
-  const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1.06] });
+  const cw = a.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  const ccw = a.interpolate({ inputRange: [0, 1], outputRange: ['360deg', '0deg'] });
+  const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1.05] });
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 28 }}>
-      <Animated.View style={{ transform: [{ rotate }, { scale }] }}>
-        <Svg width={160} height={160}>
-          <Defs>
-            <SvgGradient id="a" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor={C.violet} />
-              <Stop offset="1" stopColor={C.green} />
-            </SvgGradient>
-          </Defs>
-          <Circle cx={80} cy={80} r={64} stroke="url(#a)" strokeWidth={10} fill="none" strokeLinecap="round" strokeDasharray="260 150" />
-          <Circle cx={80} cy={80} r={42} stroke={C.violet} strokeOpacity={0.4} strokeWidth={4} fill="none" strokeDasharray="40 30" />
-        </Svg>
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 36 }}>
+      <Animated.View style={{ width: 170, height: 170, transform: [{ scale }] }}>
+        <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ rotate: cw }] }]}>
+          <Svg width={170} height={170}>
+            <Defs>
+              <SvgGradient id="b" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={C.blue} /><Stop offset="1" stopColor={C.ice} /></SvgGradient>
+            </Defs>
+            <Circle cx={85} cy={85} r={74} stroke="url(#b)" strokeWidth={6} fill="none" strokeLinecap="round" strokeDasharray="230 240" />
+          </Svg>
+        </Animated.View>
+        <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ rotate: ccw }] }]}>
+          <Svg width={170} height={170}>
+            <Circle cx={85} cy={85} r={54} stroke={C.rose} strokeWidth={6} fill="none" strokeLinecap="round" strokeDasharray="120 220" />
+          </Svg>
+        </Animated.View>
       </Animated.View>
-      <Text style={{ color: C.muted, fontSize: 15 }}>{text}</Text>
+      <Label color={C.muted}>{text}</Label>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  blobTop: { position: 'absolute', top: -120, left: -80, right: -80, height: 420, borderRadius: 300 },
-  blobBottom: { position: 'absolute', bottom: -140, left: -60, right: -60, height: 380, borderRadius: 300 },
-  glass: { backgroundColor: C.card, borderColor: C.line, borderWidth: 1, borderRadius: 22, padding: 16 },
-  btn: { backgroundColor: C.violet, borderRadius: 14, paddingVertical: 13, paddingHorizontal: 18, alignItems: 'center' },
-  btnSoft: { backgroundColor: C.cardStrong },
-  btnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  track: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4 },
-  mark: { position: 'absolute', top: 0, width: 2, height: 8, backgroundColor: C.text, opacity: 0.7 },
+  glowTop: { position: 'absolute', top: 0, left: 0, right: 0, height: 380 },
+  glowBottom: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 380 },
+  panel: { backgroundColor: C.panel, borderColor: C.line, borderWidth: 1, borderRadius: 20, padding: 16 },
+  btn: { backgroundColor: C.blue, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 20, alignItems: 'center' },
+  btnSoft: { backgroundColor: '#101820' },
+  btnText: { color: '#000', fontWeight: '900', fontSize: 14, letterSpacing: 1 },
+  track: { height: 6, borderRadius: 3, backgroundColor: '#131C26', overflow: 'visible' },
+  fill: { height: 6, borderRadius: 3 },
+  tick: { position: 'absolute', top: -4, width: 2, height: 14, backgroundColor: C.text, opacity: 0.8 },
 });
+
+export const Pill = ({ text, color = C.muted, style }) => (
+  <View style={[{ backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6, alignSelf: 'flex-start' }, style]}>
+    <Text style={{ color, fontSize: 12, fontWeight: '700' }}>{text}</Text>
+  </View>
+);
+
+export const Stat = ({ label, value, color = C.text }) => (
+  <View style={{ flex: 1 }}>
+    <Text style={{ color, fontSize: 30, fontWeight: '800', letterSpacing: -0.5 }}>{value}</Text>
+    <Text style={{ color: C.muted, fontSize: 12, marginTop: 2 }}>{label}</Text>
+  </View>
+);

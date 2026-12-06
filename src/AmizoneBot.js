@@ -1,123 +1,142 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { C } from './theme';
 import { loginScript, logoutScript, scrapeScript } from './scripts';
 
 const SITE = 'https://s.amizone.net/';
-const TOTAL_TIMEOUT = 150000;
+const SOURCE = { uri: SITE };
+const AUTH_TIMEOUT = 180000;
+const FETCH_TIMEOUT = 300000;
 
-/**
- * Hidden browser that signs in to Amizone and reads attendance, like login.py + fetch_attandance.py.
- * It is invisible unless Amizone needs the person (for example a Cloudflare tap).
- */
 const AmizoneBot = forwardRef(function AmizoneBot({ onStatus, onCourses, onDone, onError }, ref) {
   const web = useRef(null);
   const job = useRef(null);
   const timer = useRef(null);
+  const sequence = useRef(0);
+  const [generation, setGeneration] = useState(0);
   const [visible, setVisible] = useState(false);
 
-  const finish = (fn, arg) => {
+  function finish(fn, arg) {
     clearTimeout(timer.current);
     job.current = null;
     setVisible(false);
+    // Destroy the old document, stopping its pending requests and scripts.
+    setGeneration(++sequence.current);
     fn(arg);
-  };
-
+  }
+  function deadline(ms, message) {
+    clearTimeout(timer.current);
+    const token = job.current?.token;
+    timer.current = setTimeout(() => {
+      if (job.current?.token === token) finish(onError, message);
+    }, ms);
+  }
+  useEffect(() => () => { clearTimeout(timer.current); job.current = null; }, []);
   useImperativeHandle(ref, () => ({
-    // mode "fresh" logs out any previous account first, so IDs never get mixed up
     start(creds, mode = 'sync') {
+      if (!creds?.id || !creds?.password) { onError('Missing credentials'); return; }
       clearTimeout(timer.current);
-      job.current = { creds, mode, loggedOut: mode !== 'fresh', submitted: false, scraping: false };
-      timer.current = setTimeout(() => finish(onError, 'Amizone took too long. Try again.'), TOTAL_TIMEOUT);
-      onStatus('Connecting…');
-      web.current?.injectJavaScript(`window.location.href=${JSON.stringify(SITE)};true;`);
-    },
-    cancel() {
-      clearTimeout(timer.current);
-      job.current = null;
+      const token = ++sequence.current;
+      job.current = { token, creds, fresh: mode === 'fresh', logoutStarted: false, loginSeen: false, authRecoveries: 0, stage: 'connecting' };
       setVisible(false);
+      onStatus('Connecting…');
+      deadline(AUTH_TIMEOUT, 'Sign-in timed out. Try again.');
+      // A new WebView navigates only after its native view has mounted.
+      setGeneration(token);
     },
+    cancel() { finish(() => {}, null); },
   }));
 
-  const onLoadEnd = ({ nativeEvent }) => {
+  function onLoadEnd({ nativeEvent }, token) {
     const j = job.current;
     const url = nativeEvent.url || '';
-    if (!j || !url.startsWith(SITE)) return;
-    const onHome = url.slice(SITE.length).toLowerCase().startsWith('home');
-
-    if (onHome) {
-      setVisible(false);
-      if (!j.loggedOut) {
-        j.loggedOut = true;
-        onStatus('Switching account…');
-        web.current?.injectJavaScript(logoutScript);
-      } else if (!j.scraping) {
-        j.scraping = true;
-        onStatus('Fetching attendance…');
-        web.current?.injectJavaScript(scrapeScript);
+    if (!j || j.token !== token || !url.startsWith(SITE)) return;
+    const home = /^home(?:[/?#]|$)/i.test(url.slice(SITE.length));
+    if (home) {
+      if (j.fresh && !j.loginSeen) {
+        if (!j.logoutStarted) {
+          j.logoutStarted = true;
+          onStatus('Switching account…');
+          web.current?.injectJavaScript(logoutScript(token));
+        } else {
+          finish(onError, 'Previous session is still active. Please retry sign-in.');
+        }
+        return;
       }
+      if (j.stage === 'fetching') return;
+      j.stage = 'fetching';
+      setVisible(false);
+      onStatus('Fetching attendance…');
+      deadline(FETCH_TIMEOUT, 'Attendance fetching timed out. Try again.');
+      web.current?.injectJavaScript(scrapeScript(token));
       return;
     }
-
-    // A login page
-    if (j.submitted) {
-      // The form came back after we pressed LOGIN: wrong details, or Amizone wants something
-      finish(onError, 'Amizone did not accept the sign-in. Check your ID and password.');
-      return;
+    if (j.stage === 'submitted') {
+      // Allow intermediate navigation; check the new document rather than guessing credentials failed.
+      onStatus('Finishing sign-in…');
     }
+    j.loginSeen = true;
+    j.stage = 'login';
     onStatus('Signing in…');
-    web.current?.injectJavaScript(loginScript(j.creds.id, j.creds.password));
-  };
+    web.current?.injectJavaScript(loginScript(j.creds.id, j.creds.password, token));
+  }
 
-  const onMessage = ({ nativeEvent }) => {
-    if (!(nativeEvent.url || '').startsWith(SITE)) return; // ignore every other site
-    let m;
-    try {
-      m = JSON.parse(nativeEvent.data);
-    } catch {
-      return;
-    }
+  function onMessage({ nativeEvent }, token) {
     const j = job.current;
-    if (!j) return;
+    if (!j || j.token !== token || !(nativeEvent.url || '').startsWith(SITE)) return;
+    let m;
+    try { m = JSON.parse(nativeEvent.data); } catch { return; }
+    if (m.token !== token) return;
     if (m.type === 'challenge') {
       setVisible(true);
-      onStatus('One quick check from Amizone');
+      onStatus('Complete sign-in or verification');
     } else if (m.type === 'submitted') {
-      j.submitted = true;
+      j.stage = 'submitted';
       setVisible(false);
       onStatus('Signing in…');
+    } else if (m.type === 'status') {
+      onStatus(m.message);
     } else if (m.type === 'courses') {
       onCourses(m.courses);
       onStatus('Loading daily records…');
     } else if (m.type === 'done') {
-      finish(onDone, { courses: m.courses, failed: m.failed });
+      finish(onDone, { courses: m.courses, failed: m.failed, timetable: m.timetable, ttError: m.ttError });
+    } else if (m.type === 'auth') {
+      // Show the official website; do not repeat requests against a security challenge.
+      if (j.authRecoveries++ >= 1) { finish(onError, 'Session could not be verified. Please sign in again.'); return; }
+      j.stage = 'login';
+      setVisible(false);
+      onStatus('Refreshing session…');
+      deadline(AUTH_TIMEOUT, 'Sign-in timed out. Try again.');
+      web.current?.injectJavaScript(`window.location.href=${JSON.stringify(SITE)};true;`);
     } else if (m.type === 'error') {
       finish(onError, m.message);
     }
-  };
+  }
 
   return (
     <View pointerEvents={visible ? 'auto' : 'none'} style={visible ? s.sheetWrap : s.hidden}>
       {visible && (
         <View style={s.sheetHead}>
           <Text style={s.sheetTitle}>One quick check from Amizone</Text>
-          <Text style={s.sheetText}>Complete it and Nova will carry on by itself.</Text>
+          <Text style={s.sheetText}>Complete the required verification. Nova will continue automatically.</Text>
         </View>
       )}
-      <WebView
+      {job.current && <WebView
         ref={web}
-        source={{ uri: SITE }}
-        onLoadEnd={onLoadEnd}
-        onMessage={onMessage}
-        onError={() => job.current && finish(onError, 'Could not reach Amizone. Check your internet.')}
+        key={generation}
+        source={SOURCE}
+        onLoadEnd={(event) => onLoadEnd(event, generation)}
+        onMessage={(event) => onMessage(event, generation)}
+        onError={() => { if (job.current?.token === generation) finish(onError, 'Could not reach Amizone. Check your internet.'); }}
         originWhitelist={['https://*', 'about:*', 'blob:*']}
         javaScriptEnabled
         domStorageEnabled
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         style={visible ? s.webVisible : s.webHidden}
-      />
+      />}
     </View>
   );
 });
@@ -125,7 +144,15 @@ const AmizoneBot = forwardRef(function AmizoneBot({ onStatus, onCourses, onDone,
 export default AmizoneBot;
 
 const s = StyleSheet.create({
-  hidden: { position: 'absolute', left: 0, top: 0, width: 360, height: 640, opacity: 0.01, zIndex: -1 },
+  // FIXED: Push the view completely off-screen. 
+  // iOS kills the process if opacity is 0 or zIndex is negative.
+  hidden: {
+    position: 'absolute',
+    left: -2000, 
+    top: 0,
+    width: 400, 
+    height: 800, 
+  },
   sheetWrap: {
     position: 'absolute', left: 12, right: 12, bottom: 24, top: 90, zIndex: 50,
     backgroundColor: C.bg, borderRadius: 24, borderWidth: 1, borderColor: C.line, overflow: 'hidden',
