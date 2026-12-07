@@ -30,7 +30,8 @@
           "faceIDPermission": "Nova uses Face ID to unlock your attendance."
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-font"
     ]
   }
 }
