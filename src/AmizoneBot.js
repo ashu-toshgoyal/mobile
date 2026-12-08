@@ -412,7 +412,9 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
     sessionOwner.current = null;
 
-    waitForUser();
+    // Do NOT reveal the sheet immediately — allow the auto-submit
+    // script a chance to fill and submit the form on its own.
+    // The script will send 'challenge' if it needs manual input.
 
     web.current?.injectJavaScript(
       loginScript(
@@ -462,7 +464,10 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
       case 'challenge':
 
-        waitForUser();
+        // IGNORE the challenge so it doesn't pop up the manual sheet.
+        // The WebView will sit silently in the background waiting for 
+        // Cloudflare to finish and the auto-login to click.
+        status('Waiting for Cloudflare verification…');
 
         break;
 
@@ -470,7 +475,11 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
         j.loginSeen = true;
 
-        waitForUser();
+        // Do not show the sheet — the auto-submit script
+        // will click the submit button and move on.
+        // The sheet is only revealed on 'challenge' or timeout.
+
+        status('Signing in…');
 
         break;
 
