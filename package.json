@@ -1,6 +1,6 @@
 {
   "name": "mobile",
-  "version": "1.0.0",
+  "version": "14.18.1",
   "author": "Manya Chugh and Ashutosh Goyal",
   "main": "index.js",
   "dependencies": {
