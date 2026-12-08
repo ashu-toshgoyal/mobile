@@ -1,3 +1,4 @@
+
 import {
   useCallback,
   useEffect,
@@ -7,14 +8,14 @@ import {
 
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   Pressable,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 
 import * as LocalAuthentication from 'expo-local-authentication';
-import * as Haptics from 'expo-haptics';
 
 import { StatusBar } from 'expo-status-bar';
 
@@ -24,6 +25,8 @@ import {
 } from 'react-native-safe-area-context';
 
 import { Ionicons } from '@expo/vector-icons';
+
+import { LinearGradient } from 'expo-linear-gradient';
 
 import AmizoneBot from './src/AmizoneBot';
 
@@ -46,21 +49,25 @@ import {
   saveTarget,
 } from './src/storage';
 
-import { C } from './src/theme';
+import {
+  C,
+  G,
+  R,
+  M,
+  shadow,
+} from './src/theme';
 
 import {
   Awakening,
   Background,
   Btn,
-  Pill,
+  NovaText,
+  MotionPressable,
+  FadeIn,
+  haptic,
+  useNovaFonts,
+  useReducedMotion,
 } from './src/ui';
-
-
-// ======================================================
-// COLOURS
-// ======================================================
-
-const GOLD = '#FCA311';
 
 
 // ======================================================
@@ -69,81 +76,223 @@ const GOLD = '#FCA311';
 
 const TABS = [
 
-  [
-    'home',
-    'Home',
-    'home-outline',
-    'home',
-  ],
+  {
+    key: 'home',
+    label: 'Home',
+    icon: 'home-outline',
+    activeIcon: 'home',
+  },
 
-  [
-    'schedule',
-    'Schedule',
-    'calendar-outline',
-    'calendar',
-  ],
+  {
+    key: 'schedule',
+    label: 'Schedule',
+    icon: 'calendar-outline',
+    activeIcon: 'calendar',
+  },
 
-  [
-    'subjects',
-    'Subjects',
-    'book-outline',
-    'book',
-  ],
+  {
+    key: 'subjects',
+    label: 'Subjects',
+    icon: 'layers-outline',
+    activeIcon: 'layers',
+  },
 
-  [
-    'bunk',
-    'Bunk',
-    'stats-chart-outline',
-    'stats-chart',
-  ],
+  {
+    key: 'bunk',
+    label: 'Bunk',
+    icon: 'stats-chart-outline',
+    activeIcon: 'stats-chart',
+  },
 
-  [
-    'profile',
-    'Profile',
-    'person-outline',
-    'person',
-  ],
+  {
+    key: 'profile',
+    label: 'Profile',
+    icon: 'person-outline',
+    activeIcon: 'person',
+  },
 
 ];
 
 
 // ======================================================
-// FLOATING TAB BAR
+// ANIMATED NAVIGATION ITEM
 // ======================================================
 
-function FloatingTabBar({ tab, setTab }) {
+function TabItem({
+  item,
+  selected,
+  onPress,
+}) {
 
-  const onPressTab = (key) => {
+  const scale = useRef(
+    new Animated.Value(1)
+  ).current;
 
-    if (key === tab) return;
+  const reduced = useReducedMotion();
 
-    // Navigation must not wait for haptic feedback.
-    setTab(key);
+  useEffect(() => {
 
-    Haptics.selectionAsync()
+    return () => scale.stopAnimation();
 
-      .then(() => {
+  }, [scale]);
 
-        if (__DEV__) {
-          console.log(
-            '[HAPTICS] Selection API completed:',
-            key
-          );
-        }
+  function animate(toValue) {
 
-      })
+    if (reduced) {
 
-      .catch(error => {
+      scale.setValue(1);
 
-        if (__DEV__) {
-          console.warn(
-            '[HAPTICS] Failed:',
-            error
-          );
-        }
+      return;
 
-      });
-  };
+    }
+
+    Animated.spring(scale, {
+
+      toValue,
+
+      ...M.spring,
+
+      useNativeDriver: true,
+
+    }).start();
+
+  }
+
+  return (
+
+    <Pressable
+
+      accessibilityRole="tab"
+
+      accessibilityLabel={item.label}
+
+      accessibilityState={{
+        selected,
+      }}
+
+      style={s.tabItem}
+
+      onPressIn={() => animate(0.85)}
+
+      onPressOut={() => animate(1)}
+
+      onPress={onPress}
+
+    >
+
+      <Animated.View
+        style={[
+          s.tabIcon,
+          {
+            transform: [{ scale }],
+          },
+        ]}
+      >
+
+        <Ionicons
+
+          name={
+            selected
+              ? item.activeIcon
+              : item.icon
+          }
+
+          size={23}
+
+          color={
+            selected
+              ? C.inverse
+              : C.navInactive
+          }
+
+        />
+
+      </Animated.View>
+
+    </Pressable>
+
+  );
+
+}
+
+
+// ======================================================
+// ANIMATED FLOATING TAB BAR
+// ======================================================
+
+function FloatingTabBar({
+  tab,
+  setTab,
+}) {
+
+  const [width, setWidth] = useState(0);
+
+  const position = useRef(
+    new Animated.Value(0)
+  ).current;
+
+  const reduced = useReducedMotion();
+
+  const index = Math.max(
+
+    0,
+
+    TABS.findIndex(
+      item => item.key === tab
+    )
+
+  );
+
+  const itemWidth = width / TABS.length;
+
+  const indicatorWidth = Math.max(
+
+    0,
+
+    Math.min(54, itemWidth - 8)
+
+  );
+
+  const destination =
+
+    index * itemWidth +
+
+    (itemWidth - indicatorWidth) / 2;
+
+  useEffect(() => {
+
+    if (!width) return;
+
+    if (reduced) {
+
+      position.setValue(destination);
+
+      return;
+
+    }
+
+    const animation = Animated.spring(
+
+      position,
+
+      {
+        toValue: destination,
+        ...M.spring,
+        useNativeDriver: true,
+      }
+
+    );
+
+    animation.start();
+
+    return () => animation.stop();
+
+  }, [
+    destination,
+    position,
+    width,
+    reduced,
+  ]);
 
   return (
 
@@ -151,60 +300,469 @@ function FloatingTabBar({ tab, setTab }) {
 
       <View style={s.tabBar}>
 
-        {TABS.map(
-          ([key, label, icon, activeIcon]) => {
+        <View
 
-            const selected = tab === key;
+          style={s.tabInner}
 
-            return (
+          onLayout={event => {
 
-              <Pressable
-                key={key}
-                accessibilityRole="tab"
-                accessibilityLabel={label}
-                accessibilityState={{ selected }}
-
-                onPress={() => onPressTab(key)}
-
-                style={s.tabItem}
-              >
-
-                <View
-                  style={[
-                    s.tabIcon,
-                    selected && s.activePill,
-                  ]}
-                >
-
-                  <Ionicons
-
-                    name={
-                      selected
-                        ? activeIcon
-                        : icon
-                    }
-
-                    size={23}
-
-                    color={
-                      selected
-                        ? GOLD
-                        : '#E5E5E5'
-                    }
-
-                  />
-
-                </View>
-
-              </Pressable>
+            setWidth(
+              event.nativeEvent.layout.width
             );
+
+          }}
+
+        >
+
+          {!!width && (
+
+            <Animated.View
+
+              pointerEvents="none"
+
+              style={[
+
+                s.activeIndicator,
+
+                {
+                  width: indicatorWidth,
+                  transform: [
+                    { translateX: position },
+                  ],
+                },
+
+              ]}
+
+            >
+
+              <LinearGradient
+
+                colors={G.primary}
+
+                start={{ x: 0, y: 0 }}
+
+                end={{ x: 1, y: 1 }}
+
+                style={s.indicatorGradient}
+
+              />
+
+            </Animated.View>
+
+          )}
+
+          {TABS.map(item => (
+
+            <TabItem
+
+              key={item.key}
+
+              item={item}
+
+              selected={tab === item.key}
+
+              onPress={() => {
+
+                if (tab === item.key) return;
+
+                haptic.selection();
+
+                setTab(item.key);
+
+              }}
+
+            />
+
+          ))}
+
+        </View>
+
+      </View>
+
+    </View>
+
+  );
+
+}
+
+
+// ======================================================
+// REFRESH BUTTON
+// ======================================================
+
+function RefreshButton({
+  syncing,
+  error,
+  onPress,
+}) {
+
+  const rotation = useRef(
+    new Animated.Value(0)
+  ).current;
+
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+
+    if (!syncing || reduced) {
+
+      rotation.stopAnimation();
+
+      rotation.setValue(0);
+
+      return;
+
+    }
+
+    const spin = Animated.loop(
+
+      Animated.timing(rotation, {
+
+        toValue: 1,
+
+        duration: 1100,
+
+        easing: Easing.linear,
+
+        useNativeDriver: true,
+
+        isInteraction: false,
+
+      })
+
+    );
+
+    spin.start();
+
+    return () => spin.stop();
+
+  }, [
+    syncing,
+    rotation,
+    reduced,
+  ]);
+
+  const rotate = rotation.interpolate({
+
+    inputRange: [0, 1],
+
+    outputRange: ['0deg', '360deg'],
+
+  });
+
+  return (
+
+    <MotionPressable
+
+      accessibilityRole="button"
+
+      accessibilityLabel={
+        error
+          ? 'Retry synchronization'
+          : 'Refresh attendance'
+      }
+
+      accessibilityState={{
+        busy: syncing,
+      }}
+
+      disabled={syncing}
+
+      onPress={onPress}
+
+      feedback="light"
+
+    >
+
+      <View
+
+        style={[
+
+          s.headerButton,
+
+          error && {
+            backgroundColor: C.redSoft,
+          },
+
+        ]}
+
+      >
+
+        <Animated.View
+
+          style={{
+            transform: [{ rotate }],
+          }}
+
+        >
+
+          <Ionicons
+
+            name="refresh-outline"
+
+            size={22}
+
+            color={
+              error
+                ? C.red
+                : C.primary
+            }
+
+          />
+
+        </Animated.View>
+
+      </View>
+
+    </MotionPressable>
+
+  );
+
+}
+
+
+// ======================================================
+// PROFILE INITIALS
+// ======================================================
+
+function getInitials(name) {
+
+  const parts = String(
+    name || 'Student'
+  )
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  return parts
+
+    .slice(0, 2)
+
+    .map(part =>
+      part.charAt(0).toUpperCase()
+    )
+
+    .join('') || 'S';
+
+}
+
+
+// ======================================================
+// APPLICATION HEADER
+// ======================================================
+
+function AppHeader({
+
+  studentName,
+
+  syncing,
+
+  error,
+
+  onRefresh,
+
+  onProfile,
+
+}) {
+
+  return (
+
+    <View style={s.header}>
+
+      <View style={{ flex: 1 }}>
+
+        <NovaText
+
+          size={33}
+
+          weight="extraBold"
+
+          style={s.logo}
+
+        >
+
+          Nova
+
+          <NovaText
+
+            size={33}
+
+            weight="extraBold"
+
+            color={C.primary}
+
+          >
+
+            .
+
+          </NovaText>
+
+        </NovaText>
+
+        <NovaText
+
+          size={12}
+
+          color={C.muted}
+
+        >
+
+          Your academic companion
+
+        </NovaText>
+
+      </View>
+
+      <RefreshButton
+
+        syncing={syncing}
+
+        error={error}
+
+        onPress={onRefresh}
+
+      />
+
+      <MotionPressable
+
+        accessibilityRole="button"
+
+        accessibilityLabel="Open profile"
+
+        feedback="selection"
+
+        onPress={onProfile}
+
+      >
+
+        <View style={s.avatar}>
+
+          <NovaText
+
+            color={C.primaryDark}
+
+            size={16}
+
+            weight="bold"
+
+          >
+
+            {getInitials(studentName)}
+
+          </NovaText>
+
+        </View>
+
+      </MotionPressable>
+
+    </View>
+
+  );
+
+}
+
+
+// ======================================================
+// SYNCHRONIZATION STATUS
+// ======================================================
+
+function SyncStatus({
+  syncing,
+  error,
+  status,
+  saved,
+}) {
+
+  if (!syncing && !error) return null;
+
+  return (
+
+    <View
+
+      accessibilityLiveRegion="polite"
+
+      style={[
+
+        s.syncStatus,
+
+        error && {
+          backgroundColor: C.redSoft,
+        },
+
+      ]}
+
+    >
+
+      {syncing && !error ? (
+
+        <ActivityIndicator
+
+          size="small"
+
+          color={C.primary}
+
+        />
+
+      ) : (
+
+        <Ionicons
+
+          name="alert-circle-outline"
+
+          color={C.red}
+
+          size={18}
+
+        />
+
+      )}
+
+      <View style={{ flex: 1 }}>
+
+        <NovaText
+
+          size={12}
+
+          weight="semibold"
+
+          color={
+            error
+              ? C.red
+              : C.primaryDark
           }
+
+        >
+
+          {error ||
+            status ||
+            'Updating your academic data…'}
+
+        </NovaText>
+
+        {!!saved && (
+
+          <NovaText
+
+            size={10}
+
+            color={C.muted}
+
+            style={{ marginTop: 3 }}
+
+          >
+
+            Showing last saved data
+
+          </NovaText>
+
         )}
 
       </View>
 
     </View>
+
   );
+
 }
 
 
@@ -234,6 +792,8 @@ function Main() {
 
   const [error, setError] = useState('');
 
+  const [now, setNow] = useState(new Date());
+
   const baseline = useRef(null);
 
   const active = useRef(false);
@@ -242,28 +802,36 @@ function Main() {
 
   const dataRef = useRef(null);
 
-  const [now, setNow] = useState(new Date());
-
   dataRef.current = data;
 
 
-  // UPDATE APPLICATION CLOCK
+  // ====================================================
+  // APPLICATION CLOCK
+  // ====================================================
 
   useEffect(() => {
 
-    const t = setInterval(
+    const timer = setInterval(
+
       () => setNow(new Date()),
+
       30000
+
     );
 
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
 
   }, []);
 
 
+  // ====================================================
   // SYNCHRONIZATION
+  // ====================================================
 
-  const sync = useCallback((c, mode = 'sync') => {
+  const sync = useCallback((
+    c,
+    mode = 'sync'
+  ) => {
 
     if (active.current || !c) return;
 
@@ -277,13 +845,17 @@ function Main() {
     }
 
     mode = needsFresh.current
+
       ? 'fresh'
+
       : mode;
 
     active.current = true;
 
     baseline.current = mode === 'fresh'
+
       ? null
+
       : dataRef.current;
 
     setSyncing(true);
@@ -295,27 +867,40 @@ function Main() {
   }, []);
 
 
+  // ====================================================
   // BIOMETRIC AUTHENTICATION
+  // ====================================================
 
-  const unlock = useCallback(async (c) => {
+  const unlock = useCallback(async c => {
 
     const hasHardware =
+
       await LocalAuthentication.hasHardwareAsync();
 
     const enrolled =
+
       hasHardware &&
+
       await LocalAuthentication.isEnrolledAsync();
 
     if (enrolled) {
 
-      const res =
+      const result =
+
         await LocalAuthentication.authenticateAsync({
 
           promptMessage: 'Unlock Nova',
 
         });
 
-      if (!res.success) return false;
+      if (!result.success) {
+
+        return false;
+
+      }
+
+      haptic.success();
+
     }
 
     setPhase('app');
@@ -327,7 +912,9 @@ function Main() {
   }, [sync]);
 
 
+  // ====================================================
   // LOAD SAVED DATA
+  // ====================================================
 
   useEffect(() => {
 
@@ -336,7 +923,9 @@ function Main() {
       const [c, d, t] = await Promise.all([
 
         loadCreds(),
+
         loadData(),
+
         loadTarget(),
 
       ]);
@@ -352,6 +941,7 @@ function Main() {
         setPhase('setup');
 
         return;
+
       }
 
       setCreds(c);
@@ -365,13 +955,21 @@ function Main() {
   }, [unlock]);
 
 
+  // ====================================================
   // ACCOUNT SETUP
+  // ====================================================
 
-  const onSetup = async (id, password) => {
+  const onSetup = async (
+    id,
+    password
+  ) => {
 
     const c = {
+
       id,
+
       password,
+
     };
 
     await saveCreds(id, password);
@@ -383,6 +981,7 @@ function Main() {
       setData(null);
 
       await saveData(null);
+
     }
 
     setCreds(c);
@@ -392,12 +991,15 @@ function Main() {
     needsFresh.current = true;
 
     sync(c, 'fresh');
+
   };
 
 
+  // ====================================================
   // PARTIAL ATTENDANCE RESPONSE
+  // ====================================================
 
-  const onCourses = (courses) => {
+  const onCourses = courses => {
 
     setData(old => ({
 
@@ -408,8 +1010,11 @@ function Main() {
         ...c,
 
         logs:
+
           old?.courses?.find(
+
             o => o.code === c.code
+
           )?.logs || [],
 
       })),
@@ -423,17 +1028,24 @@ function Main() {
       studentName: old?.studentName,
 
     }));
+
   };
 
 
+  // ====================================================
   // COMPLETED SYNCHRONIZATION
+  // ====================================================
 
   const onDone = ({
 
     courses,
+
     failed,
+
     timetable,
+
     ttError,
+
     studentName,
 
   }) => {
@@ -451,18 +1063,21 @@ function Main() {
         ? c.logs
 
         : previous?.courses?.find(
+
             o => o.code === c.code
+
           )?.logs || [],
 
     }));
-
 
     const fresh = {
 
       courses: merged,
 
       timetable: ttError
+
         ? previous?.timetable || []
+
         : timetable || [],
 
       ttError: ttError || '',
@@ -470,19 +1085,22 @@ function Main() {
       savedAt: new Date().toISOString(),
 
       changes: changesSince(
+
         previous?.courses,
+
         merged
+
       ),
 
-      // Save the actual fetched student name.
-
       studentName:
+
         studentName?.trim() ||
+
         previous?.studentName ||
+
         '',
 
     };
-
 
     active.current = false;
 
@@ -493,6 +1111,8 @@ function Main() {
     saveData(fresh);
 
     setSyncing(false);
+
+    setError('');
 
     setStatus(
 
@@ -507,14 +1127,31 @@ function Main() {
           : 'Updated just now'
 
     );
+
+    // Feedback represents the actual sync result.
+
+    if (failed || ttError) {
+
+      haptic.warning();
+
+    } else {
+
+      haptic.success();
+
+    }
+
   };
 
 
-  // SYNC ERROR HANDLER
+  // ====================================================
+  // SYNCHRONIZATION ERROR
+  // ====================================================
 
-  const onError = (message) => {
+  const onError = message => {
 
     active.current = false;
+
+    dataRef.current = baseline.current;
 
     setData(baseline.current);
 
@@ -522,21 +1159,27 @@ function Main() {
 
     setError(message);
 
+    haptic.error();
+
   };
 
 
+  // ====================================================
   // ATTENDANCE TARGET
+  // ====================================================
 
-  const setTarget = (v) => {
+  const setTarget = value => {
 
-    setTargetState(v);
+    setTargetState(value);
 
-    saveTarget(v);
+    saveTarget(value);
 
   };
 
 
+  // ====================================================
   // FORGET ACCOUNT
+  // ====================================================
 
   const forget = async () => {
 
@@ -567,17 +1210,140 @@ function Main() {
   };
 
 
+  // ====================================================
+  // STUDENT INFORMATION
+  // ====================================================
+
   const saved = data?.savedAt
 
-    ? new Date(data.savedAt).toLocaleString()
+    ? new Date(
+        data.savedAt
+      ).toLocaleString()
 
     : '';
 
-
-  // NO HARDCODED STUDENT NAME
-
   const studentName =
+
     data?.studentName || 'Student';
+
+
+  // ====================================================
+  // SCREEN SELECTION
+  // ====================================================
+
+  function renderScreen() {
+
+    switch (tab) {
+
+      case 'home':
+
+        return (
+
+          <Home
+
+            data={data}
+
+            target={target}
+
+            now={now}
+
+            onOpen={code => {
+
+              setOpen(code);
+
+              haptic.selection();
+
+              setTab('subjects');
+
+            }}
+
+            goSchedule={() => {
+
+              haptic.selection();
+
+              setTab('schedule');
+
+            }}
+
+            onForget={forget}
+
+          />
+
+        );
+
+      case 'schedule':
+
+        return (
+
+          <Schedule
+
+            data={data}
+
+            now={now}
+
+          />
+
+        );
+
+      case 'subjects':
+
+        return (
+
+          <Subjects
+
+            data={data}
+
+            target={target}
+
+            open={open}
+
+            setOpen={setOpen}
+
+          />
+
+        );
+
+      case 'bunk':
+
+        return (
+
+          <Bunk
+
+            data={data}
+
+            target={target}
+
+            setTarget={setTarget}
+
+          />
+
+        );
+
+      case 'profile':
+
+        return (
+
+          <Profile
+
+            studentName={studentName}
+
+            studentId={creds?.id || ''}
+
+            savedAt={saved}
+
+            onForget={forget}
+
+          />
+
+        );
+
+      default:
+
+        return null;
+
+    }
+
+  }
 
 
   // ====================================================
@@ -588,54 +1354,161 @@ function Main() {
 
     <Background>
 
-      <SafeAreaView style={{ flex: 1 }}>
+      <SafeAreaView style={s.safeArea}>
+
+
+        {/* BOOT SCREEN */}
 
         {phase === 'boot' && (
 
-          <View style={s.center}>
-
-            <ActivityIndicator color={GOLD} />
-
-          </View>
-
-        )}
-
-
-        {phase === 'setup' && (
-
-          <Setup
-            onSubmit={onSetup}
-            error={error}
+          <Awakening
+            text="Getting things ready…"
           />
 
         )}
 
 
+        {/* ACCOUNT SETUP */}
+
+        {phase === 'setup' && (
+
+          <FadeIn style={{ flex: 1 }}>
+
+            <Setup
+
+              onSubmit={onSetup}
+
+              error={error}
+
+            />
+
+          </FadeIn>
+
+        )}
+
+
+        {/* BIOMETRIC LOCK SCREEN */}
+
         {phase === 'locked' && (
 
-          <View style={s.center}>
+          <View style={s.lockScreen}>
 
-            <Text style={s.brand}>
-              nova
-            </Text>
+            <FadeIn>
 
-            <Btn
-              title="UNLOCK"
+              <View style={s.lockIcon}>
 
-              onPress={() =>
-                creds && unlock(creds)
-              }
+                <LinearGradient
+
+                  colors={G.primary}
+
+                  start={{ x: 0, y: 0 }}
+
+                  end={{ x: 1, y: 1 }}
+
+                  style={s.lockGradient}
+
+                >
+
+                  <NovaText
+
+                    color={C.inverse}
+
+                    size={44}
+
+                    weight="extraBold"
+
+                  >
+
+                    n.
+
+                  </NovaText>
+
+                </LinearGradient>
+
+              </View>
+
+            </FadeIn>
+
+            <FadeIn delay={100}>
+
+              <NovaText
+
+                size={42}
+
+                weight="extraBold"
+
+                style={s.lockBrand}
+
+              >
+
+                Nova.
+
+              </NovaText>
+
+            </FadeIn>
+
+            <FadeIn delay={160}>
+
+              <NovaText
+
+                color={C.muted}
+
+                size={15}
+
+                style={s.lockSubtitle}
+
+              >
+
+                Your academic space.
+
+              </NovaText>
+
+            </FadeIn>
+
+            <FadeIn
+
+              delay={220}
 
               style={{
-                marginTop: 28,
-                width: 200,
+                width: '100%',
+                maxWidth: 270,
+                marginTop: 32,
               }}
-            />
+
+            >
+
+              <Btn
+
+                title="Unlock Nova"
+
+                onPress={() =>
+                  creds && unlock(creds)
+                }
+
+              />
+
+            </FadeIn>
+
+            <NovaText
+
+              color={C.muted}
+
+              size={12}
+
+              style={{ marginTop: 16 }}
+
+            >
+
+              Protected by your device
+
+            </NovaText>
 
           </View>
 
         )}
 
+
+        {/* MAIN APPLICATION */}
 
         {phase === 'app' && (
 
@@ -644,36 +1517,44 @@ function Main() {
             <View style={{ flex: 1 }}>
 
               <Awakening
+
                 text={
+
                   error ||
+
                   status ||
-                  'Waking up…'
+
+                  'Preparing your academic space…'
+
                 }
+
               />
 
               {!!error && (
 
-                <Btn
-                  title="Try again"
+                <View style={s.retryContainer}>
 
-                  onPress={() => sync(creds)}
+                  <Btn
 
-                  style={s.retry}
-                />
+                    title="Try again"
 
-              )}
+                    onPress={() =>
+                      sync(creds)
+                    }
 
-              {!!error && (
+                  />
 
-                <Btn
-                  title="Use a different ID"
+                  <Btn
 
-                  soft
+                    title="Use a different account"
 
-                  onPress={forget}
+                    soft
 
-                  style={s.retry}
-                />
+                    onPress={forget}
+
+                  />
+
+                </View>
 
               )}
 
@@ -681,207 +1562,51 @@ function Main() {
 
           ) : (
 
-            <View style={{ flex: 1 }}>
+            <View style={s.appContainer}>
+
+              {tab === 'home' && (
+  <AppHeader
+    studentName={studentName}
+    syncing={syncing}
+    error={error}
+    onRefresh={() => {
+      if (!syncing && creds) {
+        sync(creds);
+      }
+    }}
+    onProfile={() => setTab('profile')}
+  />
+)}
 
 
-              {/* STUDENT HEADER */}
+              <SyncStatus
 
-              <View style={s.header}>
+                syncing={syncing}
 
-                <View style={{ flex: 1 }}>
+                error={error}
 
-                  <Text
-                    style={s.studentName}
-                    numberOfLines={2}
-                  >
+                status={status}
 
-                    {studentName}
+                saved={saved}
 
-                  </Text>
-
-                  <Text style={s.studentSub}>
-
-                    {creds?.id || 'Student'}
-
-                  </Text>
-
-                </View>
+              />
 
 
-                <Pressable
+              {/* SCREEN TRANSITION */}
 
-                  accessibilityLabel="Refresh attendance"
+              <View style={s.screenContainer}>
 
-                  onPress={() =>
+                <FadeIn
 
-                    !syncing &&
-                    creds &&
-                    sync(creds)
+                  key={tab}
 
-                  }
-
-                >
-
-                  <Pill
-
-                    color={
-
-                      error
-
-                        ? '#FF5A5F'
-
-                        : syncing
-
-                          ? GOLD
-
-                          : '#4FCC4F'
-
-                    }
-
-                    text={
-
-                      error
-
-                        ? 'Retry sync'
-
-                        : syncing
-
-                          ? 'Updating…'
-
-                          : 'Refresh'
-
-                    }
-
-                  />
-
-                </Pressable>
-
-              </View>
-
-
-              {!!(error || syncing) && (
-
-                <Text
-
-                  style={[
-                    s.line,
-
-                    error && {
-                      color: '#FF5A5F',
-                    },
-
-                  ]}
-
-                  numberOfLines={2}
+                  style={{ flex: 1 }}
 
                 >
 
-                  {error ||
-                    `${status} · showing saved ${saved}`}
+                  {renderScreen()}
 
-                </Text>
-
-              )}
-
-
-              {/* SCREEN CONTENT */}
-
-              <View
-                style={{
-                  flex: 1,
-                  paddingBottom: 100,
-                }}
-              >
-
-                {tab === 'home' && (
-
-                  <Home
-
-                    data={data}
-
-                    target={target}
-
-                    now={now}
-
-                    onOpen={code => {
-
-                      setOpen(code);
-
-                      setTab('subjects');
-
-                    }}
-
-                    goSchedule={() =>
-                      setTab('schedule')
-                    }
-
-                    onForget={forget}
-
-                  />
-
-                )}
-
-
-                {tab === 'schedule' && (
-
-                  <Schedule
-
-                    data={data}
-
-                    now={now}
-
-                  />
-
-                )}
-
-
-                {tab === 'subjects' && (
-
-                  <Subjects
-
-                    data={data}
-
-                    target={target}
-
-                    open={open}
-
-                    setOpen={setOpen}
-
-                  />
-
-                )}
-
-
-                {tab === 'bunk' && (
-
-                  <Bunk
-
-                    data={data}
-
-                    target={target}
-
-                    setTarget={setTarget}
-
-                  />
-
-                )}
-
-
-                {tab === 'profile' && (
-
-                  <Profile
-
-                    studentName={studentName}
-
-                    studentId={creds?.id || ''}
-
-                    savedAt={saved}
-
-                    onForget={forget}
-
-                  />
-
-                )}
+                </FadeIn>
 
               </View>
 
@@ -905,7 +1630,7 @@ function Main() {
       </SafeAreaView>
 
 
-      {/* BACKGROUND EXTRACTION ENGINE */}
+      {/* EXISTING EXTRACTION ENGINE */}
 
       <AmizoneBot
 
@@ -921,10 +1646,12 @@ function Main() {
 
       />
 
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
 
     </Background>
+
   );
+
 }
 
 
@@ -933,6 +1660,44 @@ function Main() {
 // ======================================================
 
 export default function App() {
+
+  const [fontsLoaded, fontError] =
+    useNovaFonts();
+
+  useEffect(() => {
+
+    if (fontError) {
+
+      console.warn(
+        '[NOVA] Font loading failed:',
+        fontError
+      );
+
+    }
+
+  }, [fontError]);
+
+  if (!fontsLoaded) {
+
+    return (
+
+      <View style={s.fontLoading}>
+
+        <ActivityIndicator
+
+          color={C.primary}
+
+          size="large"
+
+        />
+
+        <StatusBar style="dark" />
+
+      </View>
+
+    );
+
+  }
 
   return (
 
@@ -943,6 +1708,7 @@ export default function App() {
     </SafeAreaProvider>
 
   );
+
 }
 
 
@@ -952,9 +1718,90 @@ export default function App() {
 
 const s = StyleSheet.create({
 
-  center: {
+  safeArea: {
 
     flex: 1,
+
+  },
+
+  fontLoading: {
+
+    flex: 1,
+
+    backgroundColor: C.bg,
+
+    alignItems: 'center',
+
+    justifyContent: 'center',
+
+  },
+
+  appContainer: {
+
+    flex: 1,
+
+  },
+
+
+  // HEADER
+
+  header: {
+
+    flexDirection: 'row',
+
+    alignItems: 'center',
+
+    paddingHorizontal: 21,
+
+    paddingTop: 7,
+
+    paddingBottom: 15,
+
+    gap: 10,
+
+  },
+
+  logo: {
+
+    letterSpacing: -1.8,
+
+  },
+
+  headerButton: {
+
+    width: 46,
+
+    height: 46,
+
+    borderRadius: 23,
+
+    backgroundColor: C.surface,
+
+    borderWidth: 1,
+
+    borderColor: C.line,
+
+    alignItems: 'center',
+
+    justifyContent: 'center',
+
+    ...shadow(1),
+
+  },
+
+  avatar: {
+
+    width: 46,
+
+    height: 46,
+
+    borderRadius: 23,
+
+    backgroundColor: C.primarySoft,
+
+    borderWidth: 1,
+
+    borderColor: C.lavenderDeep,
 
     alignItems: 'center',
 
@@ -963,74 +1810,43 @@ const s = StyleSheet.create({
   },
 
 
-  brand: {
+  // SYNC STATUS
 
-    color: '#FFFFFF',
-
-    fontSize: 80,
-
-    fontWeight: '900',
-
-    letterSpacing: -3,
-
-  },
-
-
-  header: {
+  syncStatus: {
 
     flexDirection: 'row',
 
     alignItems: 'center',
 
-    paddingHorizontal: 22,
+    gap: 10,
 
-    paddingTop: 8,
+    marginHorizontal: 20,
 
-    paddingBottom: 4,
+    marginBottom: 12,
 
-    gap: 12,
+    backgroundColor: C.primarySoft,
 
-  },
+    paddingHorizontal: 14,
 
+    paddingVertical: 12,
 
-  studentName: {
-
-    color: '#FFFFFF',
-
-    fontSize: 25,
-
-    fontWeight: '800',
-
-    letterSpacing: -0.6,
+    borderRadius: R.medium,
 
   },
 
 
-  studentSub: {
+  // SCREEN CONTENT
 
-    color: '#E5E5E5',
+  screenContainer: {
 
-    fontSize: 12,
+    flex: 1,
 
-    marginTop: 2,
-
-  },
-
-
-  line: {
-
-    color: '#E5E5E5',
-
-    fontSize: 11,
-
-    paddingHorizontal: 22,
-
-    paddingBottom: 6,
+    paddingBottom: 92,
 
   },
 
 
-  // FLOATING TAB BAR
+  // FLOATING NAVIGATION
 
   tabWrap: {
 
@@ -1040,31 +1856,94 @@ const s = StyleSheet.create({
 
     right: 18,
 
-    bottom: 18,
+    bottom: 10,
+
+    zIndex: 10,
 
   },
-
 
   tabBar: {
 
-    flexDirection: 'row',
+    backgroundColor: C.nav,
 
-    alignItems: 'center',
-
-    padding: 8,
-
-    borderRadius: 36,
-
-    backgroundColor: 'rgba(20,33,61,0.94)',
+    borderRadius: 34,
 
     borderWidth: 1,
 
-    borderColor: 'rgba(255,255,255,0.24)',
+    borderColor: C.line,
+
+    paddingHorizontal: 8,
+
+    paddingVertical: 8,
+
+    ...shadow(2),
+
+  },
+
+  tabInner: {
+
+    flexDirection: 'row',
+
+    position: 'relative',
+
+    alignItems: 'center',
+
+    height: 54,
+
+  },
+
+  tabItem: {
+
+    flex: 1,
+
+    height: 54,
+
+    alignItems: 'center',
+
+    justifyContent: 'center',
+
+  },
+
+  tabIcon: {
+
+    height: 48,
+
+    width: 48,
+
+    alignItems: 'center',
+
+    justifyContent: 'center',
+
+  },
+
+  activeIndicator: {
+
+    position: 'absolute',
+
+    top: 0,
+
+    bottom: 0,
+
+    left: 0,
+
+    borderRadius: 19,
+
+    overflow: 'hidden',
+
+  },
+
+  indicatorGradient: {
+
+    flex: 1,
+
+    borderRadius: 19,
 
   },
 
 
-  tabItem: {
+  // LOCK SCREEN
+
+  lockScreen: {
 
     flex: 1,
 
@@ -1072,16 +1951,29 @@ const s = StyleSheet.create({
 
     justifyContent: 'center',
 
+    paddingHorizontal: 30,
+
   },
 
+  lockIcon: {
 
-  tabIcon: {
+    width: 92,
 
-    height: 46,
+    height: 92,
 
-    width: '94%',
+    borderRadius: 28,
 
-    borderRadius: 26,
+    marginBottom: 24,
+
+    ...shadow(2),
+
+  },
+
+  lockGradient: {
+
+    flex: 1,
+
+    borderRadius: 28,
 
     alignItems: 'center',
 
@@ -1089,23 +1981,32 @@ const s = StyleSheet.create({
 
   },
 
+  lockBrand: {
 
-  activePill: {
+    letterSpacing: -2.5,
 
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    textAlign: 'center',
 
-    borderWidth: 1,
+  },
 
-    borderColor: 'rgba(255,255,255,0.3)',
+  lockSubtitle: {
+
+    textAlign: 'center',
+
+    marginTop: 8,
 
   },
 
 
-  retry: {
+  // ERROR ACTIONS
 
-    marginHorizontal: 40,
+  retryContainer: {
 
-    marginBottom: 12,
+    paddingHorizontal: 30,
+
+    paddingBottom: 24,
+
+    gap: 12,
 
   },
 
