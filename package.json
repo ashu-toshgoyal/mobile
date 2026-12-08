@@ -1,6 +1,8 @@
+
 {
   "name": "mobile",
   "version": "1.0.0",
+  "author": "Manya Chugh and Ashutosh Goyal",
   "main": "index.js",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
