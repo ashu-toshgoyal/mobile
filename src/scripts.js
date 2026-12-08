@@ -1,145 +1,158 @@
-// Nova — Authentication, Attendance,
+// NOVA — Authentication, Attendance,
 // Timetable and Student Profile
+
+// ======================================================
+// LOGIN ENGINE
+// ======================================================
 
 export const loginScript = (id, password, token) => `
 (function () {
-  if (window.__novaLogin === ${JSON.stringify(token)}) return;
+
+  if (location.origin !== 'https://s.amizone.net') {
+    return;
+  }
+
+  if (window.__novaLogin === ${JSON.stringify(token)}) {
+    return;
+  }
+
   window.__novaLogin = ${JSON.stringify(token)};
 
-  var send = function(m) {
-    m.token = ${JSON.stringify(token)};
-    window.ReactNativeWebView.postMessage(JSON.stringify(m));
-  };
+  function send(message) {
 
-  var sleep = function(ms) {
-    return new Promise(function(r) {
-      setTimeout(r, ms);
-    });
-  };
+    message.token = ${JSON.stringify(token)};
+
+    window.ReactNativeWebView.postMessage(
+      JSON.stringify(message)
+    );
+  }
 
   function visible(el) {
-    return el && el.getClientRects().length > 0;
+
+    return el &&
+      el.getClientRects().length > 0;
   }
 
-  function setValue(el, value) {
-    Object.getOwnPropertyDescriptor(
+  function fill(el, value) {
+
+    if (!el || el.value) return;
+
+    var setter = Object.getOwnPropertyDescriptor(
       HTMLInputElement.prototype,
       'value'
-    ).set.call(el, value);
+    ).set;
 
-    el.dispatchEvent(new Event('input', {bubbles:true}));
-    el.dispatchEvent(new Event('change', {bubbles:true}));
+    setter.call(el, value);
+
+    el.dispatchEvent(
+      new Event('input', {
+        bubbles: true
+      })
+    );
+
+    el.dispatchEvent(
+      new Event('change', {
+        bubbles: true
+      })
+    );
   }
 
-  (async function() {
-    var user, pass, btn;
-    var start = Date.now();
-    var shown = false;
+  var started = Date.now();
+  var timer = null;
+  var announced = false;
 
-    while (Date.now() - start < 150000) {
-      pass = Array.from(
-        document.querySelectorAll('input[type=password]')
-      ).find(visible);
+  function prepareLogin() {
 
-      user = Array.from(
-        document.querySelectorAll(
-          "input[name='UserName'],input[name='username'],input[id*='serName' i],input[type=text]"
-        )
-      ).find(visible);
+    var pass = Array.from(
+      document.querySelectorAll(
+        'input[type=password]'
+      )
+    ).find(visible);
 
-      if (user && pass) break;
+    var form = pass
+      ? pass.closest('form') || document
+      : document;
 
-      if (!shown && document.querySelector(
-        '#challenge-form, .cf-turnstile, iframe[src*="challenges.cloudflare.com"]'
-      )) {
-        shown = true;
-        send({type:'challenge'});
-      }
+    var user = Array.from(
+      form.querySelectorAll(
+        "input[name='UserName'],input[name='username'],input[id*='serName' i],input[type=text]"
+      )
+    ).find(visible);
 
-      await sleep(300);
-    }
+    if (user && pass) {
 
-    if (!user || !pass) {
+      clearInterval(timer);
+
+      fill(user, ${JSON.stringify(id)});
+      fill(pass, ${JSON.stringify(password)});
+
       send({
-        type:'error',
-        message:'Login form did not appear'
+        type: 'loginReady'
       });
+
+      send({
+        type: 'status',
+        message: 'Waiting for you to sign in…'
+      });
+
       return;
     }
 
-    setValue(user, ${JSON.stringify(id)});
-    setValue(pass, ${JSON.stringify(password)});
+    if (!announced) {
 
-    var form = pass.closest('form') || document;
+      announced = true;
 
-    start = Date.now();
-
-    var readySince = 0;
-
-    while (Date.now() - start < 150000) {
-
-      var buttons = Array.from(
-        form.querySelectorAll(
-          'button,input[type=submit],input[type=button]'
-        )
-      ).filter(visible);
-
-      btn = buttons.find(function(b) {
-        return /login|sign in|log in/i.test(
-          b.innerText || b.value || ''
-        );
-      }) || buttons.find(function(b) {
-        return b.type === 'submit';
+      send({
+        type: 'challenge'
       });
-
-      var response = document.querySelector(
-        "input[name='cf-turnstile-response'], textarea[name='g-recaptcha-response'], textarea[name='h-captcha-response']"
-      );
-
-      var widget = document.querySelector(
-        '.cf-turnstile, .g-recaptcha, .h-captcha, iframe[src*="challenges.cloudflare.com"], #challenge-form'
-      );
-
-      var blocked =
-        (response && !response.value) ||
-        (widget && !response);
-
-      if (blocked && !shown) {
-        shown = true;
-        send({type:'challenge'});
-      }
-
-      if (
-        !blocked &&
-        btn &&
-        !btn.disabled &&
-        btn.getAttribute('aria-disabled') !== 'true'
-      ) {
-        if (!readySince) readySince = Date.now();
-
-        if (Date.now() - readySince >= 1200) {
-          send({type:'submitted'});
-          btn.click();
-          return;
-        }
-      } else {
-        readySince = 0;
-      }
-
-      await sleep(250);
     }
 
-    send({
-      type:'error',
-      message:'Sign-in form or required verification did not become ready'
-    });
+    // Stop polling without destroying the page.
 
-  })().catch(function(e) {
-    send({
-      type:'error',
-      message:String(e)
-    });
-  });
+    if (Date.now() - started >= 30000) {
+
+      clearInterval(timer);
+
+      send({
+        type: 'challenge'
+      });
+
+      send({
+        type: 'status',
+        message: 'Complete university sign-in'
+      });
+    }
+  }
+
+  timer = setInterval(function () {
+
+    try {
+
+      prepareLogin();
+
+    } catch (e) {
+
+      clearInterval(timer);
+
+      send({
+        type: 'challenge'
+      });
+
+      send({
+        type: 'status',
+        message: 'Please complete sign-in manually'
+      });
+    }
+
+  }, 300);
+
+  window.addEventListener(
+    'pagehide',
+    function () {
+      clearInterval(timer);
+    },
+    { once: true }
+  );
 
 })();
 true;
@@ -147,14 +160,19 @@ true;
 
 
 // ======================================================
-// LOGOUT
+// LOGOUT ENGINE
 // ======================================================
 
 export const logoutScript = (token) => `
 (function () {
+
   var send = function(m) {
+
     m.token = ${JSON.stringify(token)};
-    window.ReactNativeWebView.postMessage(JSON.stringify(m));
+
+    window.ReactNativeWebView.postMessage(
+      JSON.stringify(m)
+    );
   };
 
   var link = document.querySelector(
@@ -162,28 +180,39 @@ export const logoutScript = (token) => `
   );
 
   if (!link) {
+
     send({
-      type:'error',
-      message:'Could not log out the previous account'
+      type: 'error',
+      message: 'Could not log out the previous account'
     });
+
     return;
   }
 
   fetch(link.href, {
-    credentials:'include'
+    credentials: 'include'
   })
+
   .then(function(r) {
+
     if (!r.ok) {
-      throw new Error('Logout failed (HTTP '+r.status+')');
+
+      throw new Error(
+        'Logout failed (HTTP ' + r.status + ')'
+      );
     }
 
     location.href = '/';
+
   })
+
   .catch(function(e) {
+
     send({
-      type:'error',
-      message:String(e)
+      type: 'error',
+      message: String(e)
     });
+
   });
 
 })();
@@ -192,38 +221,55 @@ true;
 
 
 // ======================================================
-// SYNCHRONIZATION ENGINE
+// ATTENDANCE, TIMETABLE AND PROFILE ENGINE
 // ======================================================
 
 export const scrapeScript = (token, studentId) => `
 (function () {
 
-  if (window.__novaSync === ${JSON.stringify(token)}) return;
+  if (window.__novaSync === ${JSON.stringify(token)}) {
+    return;
+  }
 
   window.__novaSync = ${JSON.stringify(token)};
 
   var send = function(m) {
+
     m.token = ${JSON.stringify(token)};
-    window.ReactNativeWebView.postMessage(JSON.stringify(m));
+
+    window.ReactNativeWebView.postMessage(
+      JSON.stringify(m)
+    );
   };
 
 
+  // ====================================================
   // NETWORK HELPERS
+  // ====================================================
 
   function text(el) {
-    var walker = el.ownerDocument.createTreeWalker(el, 4);
+
+    var walker = el.ownerDocument.createTreeWalker(
+      el,
+      4
+    );
+
     var parts = [];
     var node;
 
     while ((node = walker.nextNode())) {
+
       var t = node.nodeValue.trim();
+
       if (t) parts.push(t);
     }
 
     return parts.join(' ');
   }
 
+
   async function get(url) {
+
     var ctl = new AbortController();
 
     var timer = setTimeout(function() {
@@ -231,85 +277,143 @@ export const scrapeScript = (token, studentId) => `
     }, 20000);
 
     try {
+
       var r = await fetch(url, {
-        credentials:'include',
-        cache:'no-store',
-        headers:{
-          'X-Requested-With':'XMLHttpRequest'
+
+        credentials: 'include',
+
+        cache: 'no-store',
+
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest'
         },
-        signal:ctl.signal
+
+        signal: ctl.signal
+
       });
 
       return {
-        ok:r.ok,
-        status:r.status,
-        url:r.url,
-        html:await r.text()
+
+        ok: r.ok,
+
+        status: r.status,
+
+        url: r.url,
+
+        html: await r.text()
+
       };
 
     } finally {
+
       clearTimeout(timer);
     }
   }
 
+
   function sleep(ms) {
+
     return new Promise(function(r) {
+
       setTimeout(r, ms);
+
     });
   }
 
+
+  // ====================================================
+  // AUTHENTICATION VALIDATION
+  // ====================================================
+
   function authPage(r) {
+
     var doc = new DOMParser().parseFromString(
-      r.html, 'text/html'
+      r.html,
+      'text/html'
     );
 
     return (
+
       r.status === 401 ||
+
       r.status === 403 ||
+
       !!doc.querySelector('#challenge-form') ||
+
       (
         !!doc.querySelector('input[type=password]') &&
+
         /forgot (username|password)|login student|sign in/i.test(
-          doc.body ? doc.body.textContent : ''
+          doc.body
+            ? doc.body.textContent
+            : ''
         )
       )
     );
   }
 
+
   async function validated(url, parse, attempts) {
+
     var last;
 
-    for (var i=0; i<attempts; i++) {
+    for (var i = 0; i < attempts; i++) {
+
       try {
+
         var r = await get(url);
 
         if (authPage(r)) {
+
           var e = new Error(
             'Authentication or verification required'
           );
+
           e.auth = true;
+
           throw e;
         }
 
         if (!r.ok) {
-          var e = new Error('HTTP '+r.status);
-          if (r.status === 429) e.stop = true;
+
+          var e = new Error(
+            'HTTP ' + r.status
+          );
+
+          if (r.status === 429) {
+
+            e.stop = true;
+          }
+
           throw e;
         }
 
         var value = parse(r.html);
 
-        if (value !== null) return value;
+        if (value !== null) {
 
-        throw new Error('Unexpected or empty response');
+          return value;
+        }
+
+        throw new Error(
+          'Unexpected or empty response'
+        );
 
       } catch(e) {
-        if (e.auth || e.stop) throw e;
+
+        if (e.auth || e.stop) {
+
+          throw e;
+        }
+
         last = e;
       }
 
-      if (i+1 < attempts) {
-        await sleep(1000 * Math.pow(2,i));
+      if (i + 1 < attempts) {
+
+        await sleep(
+          1000 * Math.pow(2, i)
+        );
       }
     }
 
@@ -317,11 +421,15 @@ export const scrapeScript = (token, studentId) => `
   }
 
 
-  // ATTENDANCE PARSER
+  // ====================================================
+  // TABLE ROW PARSER
+  // ====================================================
 
   function rows(html) {
+
     var doc = new DOMParser().parseFromString(
-      html, 'text/html'
+      html,
+      'text/html'
     );
 
     return Array.from(
@@ -331,132 +439,230 @@ export const scrapeScript = (token, studentId) => `
       var link = tr.querySelector('a[href]');
 
       return {
-        cells:Array.from(
+
+        cells: Array.from(
           tr.querySelectorAll('td')
         ).map(text),
 
-        href:link ? link.getAttribute('href') : ''
+        href: link
+          ? link.getAttribute('href')
+          : ''
+
       };
     });
   }
 
+
+  // ====================================================
+  // ATTENDANCE COURSE PARSER
+  // ====================================================
+
   function parseCourse(row) {
+
     var c = row.cells;
 
     if (
+
       c.length < 4 ||
+
       !c[0] ||
-      ['course code','s.no','sno']
+
+      ['course code', 's.no', 'sno']
         .indexOf(c[0].toLowerCase()) >= 0
-    ) return null;
+
+    ) {
+
+      return null;
+    }
 
     var attended = 0;
+
     var total = 0;
+
     var rest = c.slice(2);
 
-    for (var i=0; i<rest.length; i++) {
+    for (var i = 0; i < rest.length; i++) {
+
       var n = rest[i].indexOf('/') >= 0
+
         ? rest[i].match(/\\d+/g)
+
         : null;
 
-      if (n && n.length >= 2 && +n[1] > 0) {
+      if (
+        n &&
+        n.length >= 2 &&
+        +n[1] > 0
+      ) {
+
         attended = +n[0];
+
         total = +n[1];
+
         break;
       }
     }
 
     if (!total) {
+
       var nums = rest.filter(function(t) {
+
         return /^\\d+$/.test(t);
+
       }).map(Number);
 
-      if (nums.length >= 2 && nums[1] >= nums[0]) {
+      if (
+        nums.length >= 2 &&
+        nums[1] >= nums[0]
+      ) {
+
         attended = nums[0];
+
         total = nums[1];
       }
     }
 
     return {
-      code:c[0],
-      name:c[1],
-      attended:attended,
-      total:total,
-      href:row.href,
-      logs:[]
+
+      code: c[0],
+
+      name: c[1],
+
+      attended: attended,
+
+      total: total,
+
+      href: row.href,
+
+      logs: []
+
     };
   }
 
+
+  // ====================================================
+  // DAILY ATTENDANCE PARSER
+  // ====================================================
+
   function parseLog(row) {
+
     var c = row.cells;
 
-    if (c.length < 3) return null;
+    if (c.length < 3) {
+
+      return null;
+    }
 
     var status = c.find(function(t) {
+
       return /^(present|absent|p|a)$/i.test(t);
+
     });
 
     var present = 0;
+
     var absent = 0;
 
     if (status) {
+
       if (/^p/i.test(status)) {
+
         present = 1;
+
       } else {
+
         absent = 1;
       }
+
     } else {
+
       var all = c.join(' ').toLowerCase();
 
       if (all.indexOf('absent') >= 0) {
+
         absent = 1;
+
       } else if (all.indexOf('present') >= 0) {
+
         present = 1;
       }
     }
 
-    if (!present && !absent) return null;
+    if (!present && !absent) {
+
+      return null;
+    }
 
     var date = c.find(function(t) {
+
       return /^\\d{2}\\/\\d{2}\\/\\d{4}/.test(t);
+
     }) || c[0];
 
     var day = c.find(function(t) {
+
       return /^(mon|tue|wed|thu|fri|sat|sun)/i.test(t);
+
     }) || '';
 
     var time = c.find(function(t) {
+
       return /\\d:\\d\\d/.test(t);
+
     }) || '';
 
     return {
-      date:date,
-      day:day,
-      timings:time,
-      present:present,
-      absent:absent
+
+      date: date,
+
+      day: day,
+
+      timings: time,
+
+      present: present,
+
+      absent: absent
+
     };
   }
 
 
-  // TIMETABLE HELPERS
+  // ====================================================
+  // TIMETABLE DATE HELPERS
+  // ====================================================
 
   function pad(n) {
-    return String(n).padStart(2,'0');
+
+    return String(n).padStart(2, '0');
+
   }
+
 
   function iso(d) {
-    return d.getFullYear()+'-'+
-      pad(d.getMonth()+1)+'-'+
+
+    return d.getFullYear() + '-' +
+
+      pad(d.getMonth() + 1) + '-' +
+
       pad(d.getDate());
+
   }
 
+
+  // ====================================================
+  // AMIZONE TIMESTAMP PARSER
+  // ====================================================
+
   function stamp(value) {
-    if (value == null || value === '') return null;
+
+    if (value == null || value === '') {
+
+      return null;
+    }
 
     var raw = String(value).trim();
 
-    // Actual Amizone timestamp format:
+    // Example:
     // 2026/11/30 03:15:00 PM
 
     var m = raw.match(
@@ -464,329 +670,645 @@ export const scrapeScript = (token, studentId) => `
     );
 
     if (m) {
+
       var y = +m[1];
+
       var mo = +m[2];
+
       var day = +m[3];
+
       var h = +m[4];
+
       var min = +m[5];
 
       if (m[6]) {
-        if (h<1 || h>12) return null;
 
-        h = h%12 + (
-          m[6].toUpperCase() === 'PM' ? 12 : 0
+        if (h < 1 || h > 12) {
+
+          return null;
+        }
+
+        h = h % 12 + (
+
+          m[6].toUpperCase() === 'PM'
+
+            ? 12
+
+            : 0
         );
       }
 
       if (
-        mo<1 || mo>12 ||
-        day<1 || day>31 ||
-        h>23 || min>59
-      ) return null;
 
-      var check = new Date(y,mo-1,day,h,min);
+        mo < 1 ||
+
+        mo > 12 ||
+
+        day < 1 ||
+
+        day > 31 ||
+
+        h > 23 ||
+
+        min > 59
+
+      ) {
+
+        return null;
+      }
+
+      var check = new Date(
+        y,
+        mo - 1,
+        day,
+        h,
+        min
+      );
 
       if (
+
         check.getFullYear() !== y ||
-        check.getMonth() !== mo-1 ||
+
+        check.getMonth() !== mo - 1 ||
+
         check.getDate() !== day
-      ) return null;
+
+      ) {
+
+        return null;
+      }
 
       return {
-        date:y+'-'+pad(mo)+'-'+pad(day),
-        time:pad(h)+':'+pad(min)
+
+        date:
+          y + '-' +
+          pad(mo) + '-' +
+          pad(day),
+
+        time:
+          pad(h) + ':' +
+          pad(min)
+
       };
     }
 
-    var dotNet = raw.match(/Date\\((-?\\d+)/);
+    var dotNet = raw.match(
+      /Date\\((-?\\d+)/
+    );
 
     var d = dotNet
+
       ? new Date(Number(dotNet[1]))
+
       : typeof value === 'number'
+
         ? new Date(
-            Math.abs(value)<100000000000
-              ? value*1000
+
+            Math.abs(value) < 100000000000
+
+              ? value * 1000
+
               : value
+
           )
+
         : new Date(raw);
 
     return isNaN(d.getTime())
+
       ? null
+
       : {
-          date:iso(d),
-          time:pad(d.getHours())+':'+pad(d.getMinutes())
+
+          date: iso(d),
+
+          time:
+            pad(d.getHours()) + ':' +
+            pad(d.getMinutes())
+
         };
   }
 
+
+  // ====================================================
+  // HTML TEXT CLEANER
+  // ====================================================
+
   function cleanText(value) {
+
     var doc = new DOMParser().parseFromString(
+
       String(value == null ? '' : value),
+
       'text/html'
+
     );
 
     return (doc.body.textContent || '')
-      .replace(/\\s+/g,' ')
+
+      .replace(/\\s+/g, ' ')
+
       .trim();
+
   }
 
+
+  // ====================================================
+  // CALENDAR RESPONSE PARSER
+  // ====================================================
+
   function parseCalendarResponse(html) {
+
     try {
+
       var data = JSON.parse(html);
 
-      for (var i=0; i<4; i++) {
+      for (var i = 0; i < 4; i++) {
 
-        if (Array.isArray(data)) return data;
+        if (Array.isArray(data)) {
+
+          return data;
+        }
 
         if (typeof data === 'string') {
+
           data = JSON.parse(data);
+
           continue;
         }
 
-        if (!data || typeof data !== 'object') {
+        if (
+          !data ||
+          typeof data !== 'object'
+        ) {
+
           return null;
         }
 
         data =
+
           data.events ??
+
           data.Events ??
+
           data.data ??
+
           data.Data ??
+
           data.result ??
+
           data.d ??
+
           null;
+
       }
 
-      return Array.isArray(data) ? data : null;
+      return Array.isArray(data)
+
+        ? data
+
+        : null;
 
     } catch(e) {
+
       return null;
     }
   }
 
+
+  // ====================================================
+  // CALENDAR EVENT PARSER
+  // ====================================================
+
   function parseEvent(event) {
-    if (!event || typeof event !== 'object') {
+
+    if (
+      !event ||
+      typeof event !== 'object'
+    ) {
+
       return null;
     }
 
     var start = stamp(
+
       event.start ??
+
       event.Start ??
+
       event.StartDate ??
+
       event.StartTime
+
     );
 
     var end = stamp(
+
       event.end ??
+
       event.End ??
+
       event.EndDate ??
+
       event.EndTime
+
     );
 
-    if (!start) return null;
+    if (!start) {
+
+      return null;
+    }
 
     var course = {
-      id:event.id || '',
-      date:start.date,
-      start:start.time,
-      end:end ? end.time : '',
 
-      code:cleanText(
+      id: event.id || '',
+
+      date: start.date,
+
+      start: start.time,
+
+      end: end ? end.time : '',
+
+      code: cleanText(
+
         event.CourseCode ||
+
         event.courseCode ||
+
         event.SubjectCode ||
+
         ''
+
       ),
 
-      title:cleanText(
+      title: cleanText(
+
         event.title ||
+
         event.Title ||
+
         event.CourseName ||
+
         event.SubjectName ||
+
         ''
+
       ),
 
-      faculty:cleanText(
+      faculty: cleanText(
+
         event.FacultyName ||
+
         event.facultyName ||
+
         event.faculty ||
+
         ''
+
       ),
 
-      room:cleanText(
+      room: cleanText(
+
         event.RoomNo ||
+
         event.RoomName ||
+
         event.room ||
+
         event.Location ||
+
         ''
+
       ),
 
-      color:String(
+      color: String(
+
         event.AttndColor ||
+
         event.color ||
+
         ''
+
       ),
 
-      type:String(event.sType || '')
+      type: String(
+        event.sType || ''
+      )
+
     };
 
     return course.title || course.code
+
       ? course
+
       : null;
+
   }
 
+
+  // ====================================================
+  // TIMETABLE FETCHING
+  // ====================================================
+
   async function timetable() {
+
     var from = new Date();
+
     var to = new Date();
 
-    from.setDate(from.getDate()-7);
-    to.setDate(to.getDate()+8);
+    // Previous seven days and next eight days.
+
+    from.setDate(
+      from.getDate() - 7
+    );
+
+    to.setDate(
+      to.getDate() + 8
+    );
 
     try {
+
       var list = await validated(
+
         '/Calendar/home/GetDiaryEvents' +
-        '?start='+encodeURIComponent(iso(from)) +
-        '&end='+encodeURIComponent(iso(to)) +
-        '&_='+Date.now(),
+
+        '?start=' +
+        encodeURIComponent(iso(from)) +
+
+        '&end=' +
+        encodeURIComponent(iso(to)) +
+
+        '&_=' +
+        Date.now(),
+
         parseCalendarResponse,
+
         2
+
       );
 
       var classes = [];
+
       var seen = new Set();
+
       var skipped = 0;
 
       list.forEach(function(event) {
 
+        // Ignore non-class calendar events.
+
         if (
+
           event &&
+
           event.sType &&
+
           String(event.sType).toUpperCase() !== 'C'
-        ) return;
+
+        ) {
+
+          return;
+        }
 
         var course = parseEvent(event);
 
         if (!course) {
+
           skipped++;
+
           return;
         }
 
         var key = [
+
           course.date,
+
           course.start,
+
           course.end,
+
           course.code,
+
           course.title,
+
           course.room
+
         ].join('|');
 
         if (!seen.has(key)) {
+
           seen.add(key);
+
           classes.push(course);
         }
+
       });
 
+      // Preserve cached timetable if parsing fails.
+
       if (skipped) {
+
         return {
-          error:'Calendar returned '+list.length+
-            ' events; '+skipped+
+
+          error:
+
+            'Calendar returned ' +
+
+            list.length +
+
+            ' events; ' +
+
+            skipped +
+
             ' classes could not be parsed'
+
         };
       }
 
-      classes.sort(function(a,b) {
-        return (a.date+' '+a.start).localeCompare(
-          b.date+' '+b.start
+      classes.sort(function(a, b) {
+
+        return (
+
+          a.date + ' ' + a.start
+
+        ).localeCompare(
+
+          b.date + ' ' + b.start
+
         );
+
       });
 
-      return {classes:classes};
+      return {
+
+        classes: classes
+
+      };
 
     } catch(e) {
+
       return {
-        error:'Timetable: '+String(e.message || e)
+
+        error:
+
+          'Timetable: ' +
+
+          String(e.message || e)
+
       };
     }
   }
 
 
   // ====================================================
-  // REAL STUDENT NAME EXTRACTION
+  // STUDENT PROFILE NAME EXTRACTION
   // ====================================================
 
   function extractStudentName() {
 
     var id = String(
+
       ${JSON.stringify(studentId || '')}
+
     ).trim().toUpperCase();
 
+
     function normalize(value) {
+
       return String(value || '')
-        .replace(/\\s+/g,' ')
+
+        .replace(/\\s+/g, ' ')
+
         .trim();
+
     }
 
+
     function nameOf(value) {
+
       var v = normalize(value);
 
       var m = v.match(
         /^(?:Mr|Ms|Mrs|Miss)\\.?\\s+([^0-9<>]+?)(?:\\s+[A-Z]\\d{8,}.*)?$/i
       );
 
-      var name = m ? m[1].trim() : '';
+      var name = m
+
+        ? m[1].trim()
+
+        : '';
 
       return (
+
         name.length >= 2 &&
+
         name.length <= 100 &&
+
         !/[.…]$/.test(name)
-      ) ? name : '';
+
+      )
+
+        ? name
+
+        : '';
+
     }
 
-    if (!id) return '';
+
+    if (!id) {
+
+      return '';
+    }
 
     var nodes = document.querySelectorAll(
       'span,small,a,div,strong,li'
     );
 
-    for (var i=0; i<nodes.length; i++) {
+    for (
+      var i = 0;
+      i < nodes.length;
+      i++
+    ) {
 
-      var label = normalize(nodes[i].textContent);
+      var label = normalize(
+        nodes[i].textContent
+      );
 
-      if (label.toUpperCase() !== id) continue;
+      if (label.toUpperCase() !== id) {
+
+        continue;
+      }
 
       var parent = nodes[i];
 
       for (
-        var level=0;
-        parent && level<5;
-        level++, parent=parent.parentElement
+
+        var level = 0;
+
+        parent && level < 5;
+
+        level++,
+        parent = parent.parentElement
+
       ) {
 
-        var full = normalize(parent.textContent);
+        var full = normalize(
+          parent.textContent
+        );
 
-        if (full.length > 220) break;
+        if (full.length > 220) {
+
+          break;
+        }
 
         var children = parent.querySelectorAll(
           '[title],[aria-label],span,strong,a,small'
         );
 
-        for (var j=0; j<children.length; j++) {
+        for (
+
+          var j = 0;
+
+          j < children.length;
+
+          j++
+
+        ) {
 
           var el = children[j];
 
           var name =
-            nameOf(el.getAttribute('title')) ||
-            nameOf(el.getAttribute('aria-label')) ||
-            nameOf(el.textContent);
 
-          if (name) return name;
+            nameOf(
+              el.getAttribute('title')
+            ) ||
+
+            nameOf(
+              el.getAttribute('aria-label')
+            ) ||
+
+            nameOf(
+              el.textContent
+            );
+
+          if (name) {
+
+            return name;
+          }
         }
 
         var pos = full.toUpperCase().indexOf(id);
 
         if (pos > 0) {
-          var name = nameOf(full.slice(0,pos));
 
-          if (name) return name;
+          var name = nameOf(
+            full.slice(0, pos)
+          );
+
+          if (name) {
+
+            return name;
+          }
         }
       }
     }
@@ -795,123 +1317,219 @@ export const scrapeScript = (token, studentId) => `
   }
 
 
-  // MAIN SYNCHRONIZATION
+  // ====================================================
+  // MAIN SYNCHRONIZATION ENGINE
+  // ====================================================
 
   async function run() {
 
     var studentName = '';
 
     try {
+
       studentName = extractStudentName();
+
     } catch(e) {}
 
+
     var urls = [
+
       '/Academics/MyCourses',
+
       '/Academics/MyCourses/Index',
+
       '/Home'
+
     ];
 
     var courses = [];
+
     var last;
 
     for (
-      var attempt=0;
-      attempt<3 && !courses.length;
+
+      var attempt = 0;
+
+      attempt < 3 && !courses.length;
+
       attempt++
+
     ) {
 
       for (
-        var i=0;
-        i<urls.length && !courses.length;
+
+        var i = 0;
+
+        i < urls.length && !courses.length;
+
         i++
+
       ) {
 
         try {
+
           courses = await validated(
+
             urls[i],
 
             function(html) {
+
               var parsed = rows(html)
+
                 .map(parseCourse)
+
                 .filter(Boolean);
 
-              return parsed.length ? parsed : null;
+              return parsed.length
+
+                ? parsed
+
+                : null;
+
             },
 
             1
+
           );
 
         } catch(e) {
-          if (e.auth || e.stop) throw e;
+
+          if (e.auth || e.stop) {
+
+            throw e;
+          }
+
           last = e;
         }
       }
 
-      if (!courses.length && attempt<2) {
+      if (!courses.length && attempt < 2) {
 
         send({
-          type:'status',
-          message:'Waiting for attendance to become available…'
+
+          type: 'status',
+
+          message:
+            'Waiting for attendance to become available…'
+
         });
 
-        await sleep(1500*Math.pow(2,attempt));
+        await sleep(
+          1500 * Math.pow(2, attempt)
+        );
       }
     }
 
+
     if (!courses.length) {
+
       throw new Error(
-        'No valid courses found: '+String(last)
+
+        'No valid courses found: ' +
+
+        String(last)
+
       );
     }
 
+
+    // ==================================================
+    // SEND ATTENDANCE PERCENTAGES
+    // ==================================================
+
     send({
-      type:'courses',
-      courses:courses
+
+      type: 'courses',
+
+      courses: courses
+
     });
+
+
+    // Fetch timetable concurrently.
 
     var ttPromise = timetable().catch(function(e) {
-      return {error:String(e)};
+
+      return {
+
+        error: String(e)
+
+      };
+
     });
+
+
+    // ==================================================
+    // DAILY ATTENDANCE RECORDS
+    // ==================================================
 
     var queue = courses.filter(function(c) {
+
       return (
+
         c.href &&
+
         c.href.charAt(0) !== '#' &&
+
         c.href.toLowerCase().indexOf('javascript') < 0
+
       );
+
     });
+
 
     courses.forEach(function(c) {
+
       c.logsLoaded = false;
+
     });
 
+
     async function worker() {
+
       var course;
 
       while ((course = queue.shift())) {
 
         try {
+
           var url = new URL(
+
             course.href,
+
             location.origin
+
           );
 
+          // Only fetch from Amizone's origin.
+
           if (url.origin !== location.origin) {
+
             continue;
           }
 
           course.logs = await validated(
+
             url.href,
 
             function(html) {
+
               var logs = rows(html)
+
                 .map(parseLog)
+
                 .filter(Boolean);
 
-              return logs.length ? logs : null;
+              return logs.length
+
+                ? logs
+
+                : null;
+
             },
 
             2
+
           );
 
           course.logsLoaded = true;
@@ -919,53 +1537,107 @@ export const scrapeScript = (token, studentId) => `
         } catch(e) {
 
           if (e.auth || e.stop) {
+
             queue.length = 0;
+
             return;
           }
         }
       }
     }
 
+
+    // Preserve the existing two-worker configuration.
+
     await Promise.all([
+
       worker(),
+
       worker()
+
     ]);
 
+
+    // ==================================================
+    // FINALIZE ATTENDANCE
+    // ==================================================
+
     var failed = courses.filter(function(c) {
+
       return !c.logsLoaded;
+
     }).length;
 
+
     courses.forEach(function(c) {
+
       delete c.href;
+
     });
+
+
+    // ==================================================
+    // WAIT FOR TIMETABLE
+    // ==================================================
 
     var tt = await ttPromise;
 
+
+    // ==================================================
+    // SEND COMPLETE RESULT TO REACT NATIVE
+    // ==================================================
+
     send({
-      type:'done',
-      courses:courses,
-      failed:failed,
-      timetable:tt.classes || [],
-      ttError:tt.error || '',
-      studentName:studentName
+
+      type: 'done',
+
+      courses: courses,
+
+      failed: failed,
+
+      timetable: tt.classes || [],
+
+      ttError: tt.error || '',
+
+      studentName: studentName
+
     });
+
   }
 
+
+  // ====================================================
+  // EXECUTE SYNCHRONIZATION
+  // ====================================================
+
   run()
+
     .catch(function(e) {
 
       send({
-        type:e.auth ? 'auth' : 'error',
-        message:String(e)
+
+        type: e.auth
+
+          ? 'auth'
+
+          : 'error',
+
+        message: String(e)
+
       });
 
     })
+
     .then(function() {
 
       if (
+
         window.__novaSync === ${JSON.stringify(token)}
+
       ) {
+
         window.__novaSync = null;
+
       }
 
     });
