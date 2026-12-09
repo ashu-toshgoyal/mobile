@@ -2,7 +2,7 @@
   "expo": {
     "name": "nova",
     "slug": "nova",
-    "version": "1.0.0",
+    "version": "14.18.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -15,9 +15,14 @@
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "monochromeImage": "./assets/android-icon-monochrome.png",
+        "versionCode": 2
       },
-      "package": "com.yourname.nova"
+      "package": "com.yourname.nova",
+      "permissions": [
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -32,6 +37,11 @@
       ],
       "expo-status-bar",
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "1cc4dfba-1f7e-481f-91f0-c5064b21a52c"
+      }
+    }
   }
 }
