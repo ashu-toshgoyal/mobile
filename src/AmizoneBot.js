@@ -589,10 +589,10 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
         status('Connecting to LMS…');
 
-        deadline(
-          AUTH_TIMEOUT,
-          'LMS connection timed out.'
-        );
+deadline(
+  FETCH_TIMEOUT,
+  'LMS connection timed out.'
+);
 
         try {
 
@@ -791,17 +791,59 @@ const AmizoneBot = forwardRef(function AmizoneBot({
           return;
         }
 
-        j.lmsResult = {
+       j.lmsResult = {
 
-          authenticated: true,
+  authenticated: true,
 
-          title: m.title,
+  title: m.title,
 
-          path: m.path,
+  path: m.path,
 
-          syncedAt: Date.now(),
+  courses: Array.isArray(m.courses)
+    ? m.courses
+    : [],
 
-        };
+  assignments: Array.isArray(m.assignments)
+    ? m.assignments
+    : [],
+
+  events: Array.isArray(m.events)
+    ? m.events
+    : [],
+
+  calendarLoaded: m.calendarLoaded === true,
+
+  partial: m.partial === true,
+
+  errors: Array.isArray(m.errors)
+    ? m.errors
+    : [],
+
+  stats: m.stats || {},
+
+  syncedAt: Date.now(),
+
+};
+
+log(
+  'LMS courses:',
+  j.lmsResult.courses.length
+);
+
+log(
+  'LMS assignments:',
+  j.lmsResult.assignments.length
+);
+
+log(
+  'LMS calendar events:',
+  j.lmsResult.events.length
+);
+
+log(
+  'LMS extraction partial:',
+  j.lmsResult.partial
+);
 
         j.stage = 'lmsReturning';
 
