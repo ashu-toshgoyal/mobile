@@ -1,3 +1,4 @@
+
 import {
   forwardRef,
   useEffect,
@@ -14,6 +15,7 @@ import {
 } from 'react-native';
 
 import { WebView } from 'react-native-webview';
+
 import { C } from './theme';
 
 import {
@@ -22,11 +24,28 @@ import {
   scrapeScript,
 } from './scripts';
 
+import {
+  isLMS,
+  openLMS,
+  checkLMS,
+  returnToAmizone,
+} from './LMSBot';
+
+// ======================================================
+// CONFIGURATION
+// ======================================================
+
 const SITE = 'https://s.amizone.net/';
+
 const SOURCE = { uri: SITE };
 
 const AUTH_TIMEOUT = 180000;
+
 const FETCH_TIMEOUT = 300000;
+
+// ======================================================
+// URL VALIDATION
+// ======================================================
 
 function isAmizone(url) {
   return /^https:\/\/s\.amizone\.net(?:\/|$)/i.test(
@@ -40,22 +59,37 @@ function isHome(url) {
   );
 }
 
+// ======================================================
+// AMIZONE BOT
+// ======================================================
+
 const AmizoneBot = forwardRef(function AmizoneBot({
   onStatus,
   onCourses,
   onDone,
   onError,
+  onLMSDone,
+  onLMSError,
 }, ref) {
 
+  // ====================================================
+  // REFERENCES
+  // ====================================================
+
   const web = useRef(null);
+
   const job = useRef(null);
+
   const timer = useRef(null);
 
   const sequence = useRef(0);
+
   const browserSequence = useRef(0);
 
   const sessionOwner = useRef(null);
+
   const browserMounted = useRef(false);
+
   const browserGeneration = useRef(0);
 
   const callbacks = useRef({});
@@ -65,10 +99,18 @@ const AmizoneBot = forwardRef(function AmizoneBot({
     onCourses,
     onDone,
     onError,
+    onLMSDone,
+    onLMSError,
   };
 
+  // ====================================================
+  // STATE
+  // ====================================================
+
   const [generation, setGeneration] = useState(0);
+
   const [visible, setVisible] = useState(false);
+
   const [mounted, setMounted] = useState(false);
 
   // ====================================================
@@ -80,6 +122,7 @@ const AmizoneBot = forwardRef(function AmizoneBot({
     if (__DEV__) {
       console.log('[NOVA]', ...args);
     }
+
   }
 
   function status(message) {
@@ -87,6 +130,7 @@ const AmizoneBot = forwardRef(function AmizoneBot({
     log(message);
 
     callbacks.current.onStatus?.(message);
+
   }
 
   // ====================================================
@@ -98,6 +142,7 @@ const AmizoneBot = forwardRef(function AmizoneBot({
     clearTimeout(timer.current);
 
     timer.current = null;
+
   }
 
   function deadline(ms, message) {
@@ -108,12 +153,17 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
     timer.current = setTimeout(() => {
 
-      if (job.current?.token === token) {
+      if (
+        job.current &&
+        job.current.token === token
+      ) {
 
         finish('error', message);
+
       }
 
     }, ms);
+
   }
 
   // ====================================================
@@ -130,7 +180,9 @@ const AmizoneBot = forwardRef(function AmizoneBot({
       ++browserSequence.current;
 
     setMounted(false);
+
     setVisible(false);
+
   }
 
   function createBrowser(show = false) {
@@ -150,6 +202,7 @@ const AmizoneBot = forwardRef(function AmizoneBot({
     setVisible(show);
 
     setMounted(true);
+
   }
 
   // ====================================================
@@ -169,27 +222,46 @@ const AmizoneBot = forwardRef(function AmizoneBot({
     if (type === 'success') {
 
       // Preserve the authenticated browser.
-      // Do not unmount the WebView.
 
       sessionOwner.current =
         completedJob?.creds?.id || null;
 
       log('Authenticated session retained');
 
-      callbacks.current.onDone?.(result);
+      // Route LMS results separately.
+
+      if (completedJob?.mode === 'lms') {
+
+        callbacks.current.onLMSDone?.(result);
+
+      } else {
+
+        callbacks.current.onDone?.(result);
+
+      }
 
       return;
+
     }
 
     // Destroy failed or cancelled browser instances.
-    // Never reuse an uncertain session.
 
     destroyBrowser();
 
     if (type === 'error') {
 
-      callbacks.current.onError?.(result);
+      if (completedJob?.mode === 'lms') {
+
+        callbacks.current.onLMSError?.(result);
+
+      } else {
+
+        callbacks.current.onError?.(result);
+
+      }
+
     }
+
   }
 
   // ====================================================
@@ -202,13 +274,17 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
     if (!j) return;
 
-    clearDeadline();
-
     j.stage = 'verification';
 
     setVisible(true);
 
     status('Waiting for you to sign in…');
+
+    deadline(
+      AUTH_TIMEOUT,
+      'Verification timed out. Please retry.'
+    );
+
   }
 
   // ====================================================
@@ -226,6 +302,7 @@ const AmizoneBot = forwardRef(function AmizoneBot({
       sessionOwner.current = null;
 
       browserMounted.current = false;
+
     };
 
   }, []);
@@ -242,11 +319,22 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
       if (!creds?.id || !creds?.password) {
 
-        callbacks.current.onError?.(
-          'Missing credentials'
-        );
+        if (mode === 'lms') {
+
+          callbacks.current.onLMSError?.(
+            'Missing credentials'
+          );
+
+        } else {
+
+          callbacks.current.onError?.(
+            'Missing credentials'
+          );
+
+        }
 
         return;
+
       }
 
       const sameAccount =
@@ -270,6 +358,8 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
         creds,
 
+        mode,
+
         fresh:
           mode === 'fresh' ||
           accountChanged,
@@ -284,6 +374,8 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
         stage: 'connecting',
 
+        lmsResult: null,
+
       };
 
       setVisible(false);
@@ -297,24 +389,26 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
         log('Reusing authenticated browser');
 
-        status('Checking saved Amizone session…');
-
-        // Check the existing session with the server.
-        // No new WebView is created.
+        status(
+          'Checking saved Amizone session…'
+        );
 
         web.current.reload();
 
         return;
+
       }
 
       status('Connecting to Amizone…');
 
       createBrowser(false);
+
     },
 
     cancel() {
 
       finish('cancel');
+
     },
 
   }));
@@ -323,7 +417,10 @@ const AmizoneBot = forwardRef(function AmizoneBot({
   // PAGE NAVIGATION
   // ====================================================
 
-  function onLoadEnd({ nativeEvent }, browserId) {
+  function onLoadEnd(
+    { nativeEvent },
+    browserId
+  ) {
 
     if (
       browserGeneration.current !== browserId
@@ -339,19 +436,105 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
     const url = nativeEvent.url || '';
 
+    // ==================================================
+    // LMS PAGE NAVIGATION
+    // ==================================================
+
+    if (
+      j.mode === 'lms' &&
+      isLMS(url)
+    ) {
+
+      if (
+        j.stage === 'lmsConnecting' ||
+        j.stage === 'lmsChecking'
+      ) {
+
+        j.stage = 'lmsChecking';
+
+        setVisible(false);
+
+        status('Checking LMS session…');
+
+        try {
+
+          checkLMS(web, j.token);
+
+        } catch {
+
+          finish(
+            'error',
+            'Could not verify LMS authentication.'
+          );
+
+        }
+
+      }
+
+      return;
+
+    }
+
+    // ==================================================
+    // EXTERNAL PAGE HANDLING
+    // ==================================================
+
     if (!isAmizone(url)) {
 
       if (url !== 'about:blank') {
 
+        if (
+          j.mode === 'lms' &&
+          [
+            'lmsConnecting',
+            'lmsChecking',
+            'lmsReturning',
+          ].includes(j.stage)
+        ) {
+
+          finish(
+            'error',
+            'Unexpected LMS authentication redirect.'
+          );
+
+          return;
+
+        }
+
         waitForUser();
+
       }
 
       return;
+
     }
 
-    // Authenticated homepage.
+    // ==================================================
+    // AUTHENTICATED AMIZONE HOMEPAGE
+    // ==================================================
 
     if (isHome(url)) {
+
+      // Complete the LMS job after returning
+      // to the original Amizone homepage.
+
+      if (
+        j.mode === 'lms' &&
+        j.stage === 'lmsReturning'
+      ) {
+
+        finish(
+          'success',
+          j.lmsResult
+        );
+
+        return;
+
+      }
+
+      // =================================================
+      // ACCOUNT SWITCHING
+      // =================================================
 
       if (j.fresh && !j.loginSeen) {
 
@@ -363,6 +546,7 @@ const AmizoneBot = forwardRef(function AmizoneBot({
           );
 
           return;
+
         }
 
         j.logoutStarted = true;
@@ -383,9 +567,60 @@ const AmizoneBot = forwardRef(function AmizoneBot({
         );
 
         return;
+
       }
 
-      if (j.stage === 'fetching') return;
+      // =================================================
+      // LMS SYNCHRONIZATION
+      // =================================================
+
+      if (j.mode === 'lms') {
+
+        if (
+          j.stage === 'lmsConnecting' ||
+          j.stage === 'lmsChecking'
+        ) {
+          return;
+        }
+
+        j.stage = 'lmsConnecting';
+
+        setVisible(false);
+
+        status('Connecting to LMS…');
+
+        deadline(
+          AUTH_TIMEOUT,
+          'LMS connection timed out.'
+        );
+
+        try {
+
+          openLMS(
+            web,
+            j.token
+          );
+
+        } catch {
+
+          finish(
+            'error',
+            'Could not open LMS.'
+          );
+
+        }
+
+        return;
+
+      }
+
+      // =================================================
+      // ATTENDANCE SYNCHRONIZATION
+      // =================================================
+
+      if (j.stage === 'fetching') {
+        return;
+      }
 
       j.stage = 'fetching';
 
@@ -399,37 +634,58 @@ const AmizoneBot = forwardRef(function AmizoneBot({
       );
 
       web.current?.injectJavaScript(
+
         scrapeScript(
           j.token,
           j.creds.id
         )
+
       );
 
       return;
+
     }
 
-    // Session expired or login required.
+    // ==================================================
+    // SESSION EXPIRED OR LOGIN REQUIRED
+    // ==================================================
 
     sessionOwner.current = null;
 
-    // Do NOT reveal the sheet immediately — allow the auto-submit
-    // script a chance to fill and submit the form on its own.
-    // The script will send 'challenge' if it needs manual input.
+    if (
+      j.mode === 'lms' &&
+      j.stage === 'lmsReturning'
+    ) {
+
+      finish(
+        'error',
+        'Amizone session expired after LMS connection.'
+      );
+
+      return;
+
+    }
 
     web.current?.injectJavaScript(
+
       loginScript(
         j.creds.id,
         j.creds.password,
         j.token
       )
+
     );
+
   }
 
   // ====================================================
   // WEBVIEW MESSAGE HANDLER
   // ====================================================
 
-  function onMessage({ nativeEvent }, browserId) {
+  function onMessage(
+    { nativeEvent },
+    browserId
+  ) {
 
     if (
       browserGeneration.current !== browserId
@@ -441,7 +697,18 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
     if (!j) return;
 
-    if (!isAmizone(nativeEvent.url)) return;
+    // Validate message origin.
+
+    const fromAmizone =
+      isAmizone(nativeEvent.url);
+
+    const fromLMS =
+      j.mode === 'lms' &&
+      isLMS(nativeEvent.url);
+
+    if (!fromAmizone && !fromLMS) {
+      return;
+    }
 
     let m;
 
@@ -452,38 +719,169 @@ const AmizoneBot = forwardRef(function AmizoneBot({
     } catch {
 
       return;
+
     }
 
-    // Reject messages from previous sync jobs.
+    if (!m || typeof m !== 'object') {
+      return;
+    }
 
-    if (m.token !== j.token) return;
+    // Reject messages from previous jobs.
+
+    if (m.token !== j.token) {
+      return;
+    }
+
+    // Only accept LMS-specific messages
+    // while checking the LMS session.
+
+    if (fromLMS) {
+
+      if (j.stage !== 'lmsChecking') {
+        return;
+      }
+
+      if (
+        ![
+          'lmsReady',
+          'lmsError',
+          'lmsStatus',
+        ].includes(m.type)
+      ) {
+        return;
+      }
+
+    }
 
     log('Browser event:', m.type);
 
     switch (m.type) {
 
-      case 'challenge':
+      // ================================================
+      // LMS CONNECTION STATUS
+      // ================================================
 
-        // IGNORE the challenge so it doesn't pop up the manual sheet.
-        // The WebView will sit silently in the background waiting for 
-        // Cloudflare to finish and the auto-login to click.
-        status('Waiting for Cloudflare verification…');
+      case 'lmsStatus': {
+
+        if (j.mode !== 'lms') {
+          return;
+        }
+
+        status(
+          typeof m.message === 'string'
+            ? m.message
+            : 'Connecting to LMS…'
+        );
 
         break;
 
-      case 'loginReady':
+      }
+
+      // ================================================
+      // LMS AUTHENTICATION SUCCESS
+      // ================================================
+
+      case 'lmsReady': {
+
+        if (
+          j.mode !== 'lms' ||
+          !fromLMS ||
+          j.stage !== 'lmsChecking'
+        ) {
+          return;
+        }
+
+        j.lmsResult = {
+
+          authenticated: true,
+
+          title: m.title,
+
+          path: m.path,
+
+          syncedAt: Date.now(),
+
+        };
+
+        j.stage = 'lmsReturning';
+
+        status(
+          'LMS connected successfully.'
+        );
+
+        deadline(
+          AUTH_TIMEOUT,
+          'Could not restore Amizone page.'
+        );
+
+        try {
+
+          returnToAmizone(web);
+
+        } catch {
+
+          finish(
+            'error',
+            'Could not restore Amizone session.'
+          );
+
+        }
+
+        break;
+
+      }
+
+      // ================================================
+      // LMS AUTHENTICATION ERROR
+      // ================================================
+
+      case 'lmsError': {
+
+        if (j.mode !== 'lms') {
+          return;
+        }
+
+        finish(
+          'error',
+          m.message ||
+          'LMS connection failed.'
+        );
+
+        break;
+
+      }
+
+      // ================================================
+      // MANUAL VERIFICATION
+      // ================================================
+
+      case 'challenge': {
+
+        waitForUser();
+
+        break;
+
+      }
+
+      // ================================================
+      // LOGIN READY
+      // ================================================
+
+      case 'loginReady': {
 
         j.loginSeen = true;
-
-        // Do not show the sheet — the auto-submit script
-        // will click the submit button and move on.
-        // The sheet is only revealed on 'challenge' or timeout.
 
         status('Signing in…');
 
         break;
 
-      case 'submitted':
+      }
+
+      // ================================================
+      // LOGIN SUBMITTED
+      // ================================================
+
+      case 'submitted': {
 
         j.stage = 'submitted';
 
@@ -498,22 +896,42 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
         break;
 
-      case 'status':
+      }
+
+      // ================================================
+      // GENERAL STATUS
+      // ================================================
+
+      case 'status': {
 
         if (
           typeof m.message === 'string'
         ) {
 
           status(m.message);
+
         }
 
         break;
 
-      case 'courses':
+      }
 
-        if (j.stage !== 'fetching') return;
+      // ================================================
+      // PARTIAL ATTENDANCE DATA
+      // ================================================
 
-        if (!Array.isArray(m.courses)) return;
+      case 'courses': {
+
+        if (
+          j.mode === 'lms' ||
+          j.stage !== 'fetching'
+        ) {
+          return;
+        }
+
+        if (!Array.isArray(m.courses)) {
+          return;
+        }
 
         callbacks.current.onCourses?.(
           m.courses
@@ -523,9 +941,20 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
         break;
 
-      case 'done':
+      }
 
-        if (j.stage !== 'fetching') return;
+      // ================================================
+      // COMPLETED ATTENDANCE DATA
+      // ================================================
+
+      case 'done': {
+
+        if (
+          j.mode === 'lms' ||
+          j.stage !== 'fetching'
+        ) {
+          return;
+        }
 
         if (
           !Array.isArray(m.courses) ||
@@ -538,6 +967,7 @@ const AmizoneBot = forwardRef(function AmizoneBot({
           );
 
           return;
+
         }
 
         finish('success', {
@@ -550,13 +980,20 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
           ttError: m.ttError,
 
-          studentName: m.studentName || '',
+          studentName:
+            m.studentName || '',
 
         });
 
         break;
 
-      case 'auth':
+      }
+
+      // ================================================
+      // AUTHENTICATION RECOVERY
+      // ================================================
+
+      case 'auth': {
 
         sessionOwner.current = null;
 
@@ -568,18 +1005,20 @@ const AmizoneBot = forwardRef(function AmizoneBot({
           );
 
           return;
+
         }
 
         j.authRecoveries++;
 
         j.stage = 'connecting';
 
-        // New job token prevents stale messages
-        // from the previous extraction attempt.
-
         j.token = ++sequence.current;
 
-        status('Restoring Amizone session…');
+        j.lmsResult = null;
+
+        status(
+          'Restoring Amizone session…'
+        );
 
         deadline(
           AUTH_TIMEOUT,
@@ -589,22 +1028,38 @@ const AmizoneBot = forwardRef(function AmizoneBot({
         setVisible(true);
 
         web.current?.injectJavaScript(
+
           'window.location.href = ' +
           JSON.stringify(SITE) +
           '; true;'
+
         );
 
         break;
 
-      case 'error':
+      }
+
+      // ================================================
+      // GENERAL ERROR
+      // ================================================
+
+      case 'error': {
 
         finish(
           'error',
-          m.message || 'Synchronization failed.'
+          m.message ||
+          'Synchronization failed.'
         );
 
         break;
+
+      }
+
+      default:
+        break;
+
     }
+
   }
 
   // ====================================================
@@ -625,14 +1080,17 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
     sessionOwner.current = null;
 
-    // Browser crashed while idle.
+    // Browser terminated while idle.
 
     if (!j) {
 
       destroyBrowser();
 
       return;
+
     }
+
+    // Only attempt automatic recovery once.
 
     if (j.browserRecoveries >= 1) {
 
@@ -642,6 +1100,7 @@ const AmizoneBot = forwardRef(function AmizoneBot({
       );
 
       return;
+
     }
 
     j.browserRecoveries++;
@@ -650,11 +1109,14 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
     j.stage = 'connecting';
 
+    j.lmsResult = null;
+
     if (j.fresh) {
 
       j.loginSeen = false;
 
       j.logoutStarted = false;
+
     }
 
     clearDeadline();
@@ -667,6 +1129,7 @@ const AmizoneBot = forwardRef(function AmizoneBot({
       AUTH_TIMEOUT,
       'Browser recovery timed out.'
     );
+
   }
 
   // ====================================================
@@ -683,11 +1146,14 @@ const AmizoneBot = forwardRef(function AmizoneBot({
 
     j.stage = 'connecting';
 
+    j.lmsResult = null;
+
     if (j.fresh) {
 
       j.loginSeen = false;
 
       j.logoutStarted = false;
+
     }
 
     status('Reloading Amizone…');
@@ -698,6 +1164,7 @@ const AmizoneBot = forwardRef(function AmizoneBot({
       AUTH_TIMEOUT,
       'Could not reload Amizone.'
     );
+
   }
 
   // ====================================================
@@ -709,28 +1176,46 @@ const AmizoneBot = forwardRef(function AmizoneBot({
   return (
 
     <View
-      pointerEvents={visible ? 'auto' : 'none'}
+
+      pointerEvents={
+        visible ? 'auto' : 'none'
+      }
+
       style={[
         s.container,
-        visible ? s.sheetWrap : s.hidden,
+
+        visible
+          ? s.sheetWrap
+          : s.hidden,
       ]}
+
     >
 
+      {/* SIGN-IN HEADER */}
+
       <View
+
         key="header"
+
         style={[
           s.sheetHead,
+
           !visible && s.headerHidden,
         ]}
+
       >
 
         <Text style={s.sheetTitle}>
+
           Amizone sign-in
+
         </Text>
 
         <Text style={s.sheetText}>
+
           Complete verification and tap Login.
           Nova will remember the authenticated session.
+
         </Text>
 
         <View style={s.actions}>
@@ -738,22 +1223,30 @@ const AmizoneBot = forwardRef(function AmizoneBot({
           <Pressable onPress={reloadPage}>
 
             <Text style={s.actionText}>
+
               Reload
+
             </Text>
 
           </Pressable>
 
           <Pressable
+
             onPress={() =>
+
               finish(
                 'error',
                 'Sign-in cancelled.'
               )
+
             }
+
           >
 
             <Text style={s.cancelText}>
+
               Cancel
+
             </Text>
 
           </Pressable>
@@ -761,6 +1254,8 @@ const AmizoneBot = forwardRef(function AmizoneBot({
         </View>
 
       </View>
+
+      {/* PERSISTENT WEBVIEW */}
 
       <WebView
 
@@ -777,19 +1272,33 @@ const AmizoneBot = forwardRef(function AmizoneBot({
         }}
 
         onLoadEnd={event =>
-          onLoadEnd(event, generation)
+
+          onLoadEnd(
+            event,
+            generation
+          )
+
         }
 
         onMessage={event =>
-          onMessage(event, generation)
+
+          onMessage(
+            event,
+            generation
+          )
+
         }
 
         onContentProcessDidTerminate={() =>
+
           recoverBrowser(generation)
+
         }
 
         onRenderProcessGone={() =>
+
           recoverBrowser(generation)
+
         }
 
         onError={({ nativeEvent }) => {
@@ -800,7 +1309,11 @@ const AmizoneBot = forwardRef(function AmizoneBot({
             return;
           }
 
-          if (nativeEvent.code === -999) return;
+          // Ignore cancelled navigation errors.
+
+          if (nativeEvent.code === -999) {
+            return;
+          }
 
           log(
             'Browser error:',
@@ -812,11 +1325,17 @@ const AmizoneBot = forwardRef(function AmizoneBot({
             destroyBrowser();
 
             return;
+
           }
 
           finish(
+
             'error',
-            'Could not reach Amizone.'
+
+            job.current.mode === 'lms'
+              ? 'Could not reach LMS.'
+              : 'Could not reach Amizone.'
+
           );
 
         }}
@@ -867,6 +1386,7 @@ const AmizoneBot = forwardRef(function AmizoneBot({
     </View>
 
   );
+
 });
 
 export default AmizoneBot;
