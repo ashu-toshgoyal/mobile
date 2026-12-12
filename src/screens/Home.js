@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 
 import {
   ScrollView,
@@ -9,13 +10,13 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 
 import {
-  C,
-  G,
   R,
   tone,
   toneSurface,
   shadow,
 } from '../theme';
+
+import { useTheme } from '../ThemeContext';
 
 import {
   NovaText,
@@ -49,11 +50,35 @@ import {
 // SECTION HEADER
 // ======================================================
 
+function useHomeStyles() {
+
+  const {
+    colors,
+    isDark,
+  } = useTheme();
+
+  return useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark]
+  );
+
+}
+
 function SectionHeader({
   title,
   action,
   onPress,
 }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useHomeStyles();
+
+
 
   return (
 
@@ -121,6 +146,16 @@ function Greeting({
   studentName,
 }) {
 
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useHomeStyles();
+
+
+
   const name = String(
     studentName || ''
   )
@@ -143,7 +178,7 @@ function Greeting({
         <NovaText
           size={11}
           weight="semibold"
-          color={C.primaryDark}
+          color={isDark ? C.primary : C.primaryDark}
         >
 
           YOUR ACADEMIC SPACE
@@ -193,6 +228,16 @@ function AttendanceCard({
   risky,
   compact,
 }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useHomeStyles();
+
+
 
   const hasRecords = summary.total > 0;
 
@@ -275,7 +320,7 @@ function AttendanceCard({
 
               size={compact ? 36 : 43}
 
-              color={C.inverse}
+              color="#FFFFFF"
 
               duration={850}
 
@@ -289,7 +334,7 @@ function AttendanceCard({
 
             <NovaText
               size={40}
-              color={C.inverse}
+              color="#FFFFFF"
               weight="bold"
             >
               —
@@ -315,7 +360,7 @@ function AttendanceCard({
                   ? C.lavender
                   : safe
                     ? C.lime
-                    : '#FFE2E8',
+                    : isDark ? C.redSoft : '#FFE2E8',
               },
             ]}
           >
@@ -336,7 +381,7 @@ function AttendanceCard({
                 safe
                   ? C.limeDark
                   : !hasRecords
-                    ? C.primaryDark
+                    ? (isDark ? C.primary : C.primaryDark)
                     : C.red
               }
 
@@ -352,7 +397,7 @@ function AttendanceCard({
                 safe
                   ? C.limeDark
                   : !hasRecords
-                    ? C.primaryDark
+                    ? (isDark ? C.primary : C.primaryDark)
                     : C.red
               }
 
@@ -385,7 +430,7 @@ function AttendanceCard({
 
             weight="bold"
 
-            color={C.inverse}
+            color="#FFFFFF"
 
           >
 
@@ -469,6 +514,16 @@ function MetricCard({
   variant = 'lavender',
 }) {
 
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useHomeStyles();
+
+
+
   const lime = variant === 'lime';
 
   return (
@@ -489,8 +544,8 @@ function MetricCard({
           s.metricIcon,
           {
             backgroundColor: lime
-              ? '#DFF0B6'
-              : '#DBD4FF',
+              ? (isDark ? '#354626' : '#DFF0B6')
+              : (isDark ? C.primarySoft : '#DBD4FF'),
           },
         ]}
       >
@@ -503,8 +558,8 @@ function MetricCard({
 
           color={
             lime
-              ? C.limeDark
-              : C.primaryDark
+              ? (isDark ? C.lime : C.limeDark)
+              : (isDark ? C.primary : C.primaryDark)
           }
 
         />
@@ -571,6 +626,16 @@ export function ClassRow({
   now,
   last,
 }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useHomeStyles();
+
+
 
   const state = stateOf(c, now);
 
@@ -710,7 +775,7 @@ export function ClassRow({
 
           size={10}
 
-          color={C.primaryDark}
+          color={isDark ? C.primary : C.primaryDark}
 
           weight="medium"
 
@@ -755,6 +820,16 @@ function NextClassCard({
   now,
   onPress,
 }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useHomeStyles();
+
+
 
   const live =
     stateOf(course, now) === 'now';
@@ -926,6 +1001,16 @@ function EmptySchedule({
   completed,
 }) {
 
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useHomeStyles();
+
+
+
   return (
 
     <View style={s.emptyCard}>
@@ -1019,22 +1104,24 @@ function SubjectCard({
   onPress,
 }) {
 
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useHomeStyles();
+
+
+
   const value = pct(
     course.attended,
     course.total
   );
 
-  const color = tone(
-    value,
-    target,
-    course.total
-  );
+  const color = tone(value, target, course.total, C);
 
-  const background = toneSurface(
-    value,
-    target,
-    course.total
-  );
+  const background = toneSurface(value, target, course.total, C);
 
   const status = value < target
 
@@ -1198,6 +1285,16 @@ function AttendanceChanges({
   changes,
 }) {
 
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useHomeStyles();
+
+
+
   if (!changes?.length) return null;
 
   return (
@@ -1261,6 +1358,16 @@ export default function Home({
   goSchedule,
 
 }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useHomeStyles();
+
+
 
   const { width } = useWindowDimensions();
 
@@ -1653,7 +1760,9 @@ export default function Home({
 // STYLES
 // ======================================================
 
-const s = StyleSheet.create({
+function createStyles(C, isDark) {
+
+  return StyleSheet.create({
 
   content: {
 
@@ -1942,7 +2051,7 @@ const s = StyleSheet.create({
 
     gap: 13,
 
-    ...shadow(1),
+    ...shadow(1, isDark),
 
   },
 
@@ -2171,7 +2280,7 @@ const s = StyleSheet.create({
 
     padding: 15,
 
-    ...shadow(1),
+    ...shadow(1, isDark),
 
   },
 
@@ -2262,3 +2371,5 @@ const s = StyleSheet.create({
   },
 
 });
+
+}

@@ -1,10 +1,14 @@
-
 // ======================================================
 // NOVA DESIGN SYSTEM
-// Lavender & Lime
+// Light: Lavender & Lime
+// Dark: Midnight Violet
 // ======================================================
 
-export const C = {
+// ======================================================
+// LIGHT PALETTE
+// ======================================================
+
+export const LIGHT_COLORS = {
 
   // Backgrounds
   bg: '#F5F4FF',
@@ -49,7 +53,7 @@ export const C = {
   red: '#BB435D',
   redSoft: '#FDE8EE',
 
-  // Existing component compatibility
+  // Backward compatibility
   blue: '#7054E8',
   ice: '#956300',
   rose: '#BB435D',
@@ -59,14 +63,104 @@ export const C = {
   navActive: '#7054E8',
   navInactive: '#716E86',
 
+  // Appearance
+  switchTrack: '#D6D2E3',
+  switchActive: '#7054E8',
+  switchThumb: '#FFFFFF',
+
+  // Additional surfaces
+  overlay: 'rgba(22,21,45,0.35)',
+  glass: 'rgba(252,251,255,0.88)',
+
+  // Status bar
+  statusBar: 'dark',
+
+  // Shadow
+  shadow: '#403475',
+
 };
 
+// ======================================================
+// DARK PALETTE
+// ======================================================
+
+export const DARK_COLORS = {
+
+  // Backgrounds
+  bg: '#101016',
+  surface: '#1B1A24',
+  panel: '#17171F',
+  elevated: '#24232F',
+
+  // Secondary surfaces
+  lavender: '#292438',
+  lavenderSoft: '#211E2E',
+  lavenderDeep: '#383049',
+
+  // Brand
+  primary: '#B39AF8',
+  primaryDark: '#9674E8',
+  primarySoft: '#30263F',
+
+  // Accent
+  lime: '#D4FA78',
+  limeSoft: '#28351D',
+  limeDark: '#405B16',
+
+  // Typography
+  text: '#F4F0FF',
+  secondary: '#CDC7DA',
+  muted: '#AAA3B9',
+  subtle: '#938CA5',
+  inverse: '#16152D',
+
+  // Borders
+  line: '#302D3B',
+  divider: '#292733',
+  track: '#302B40',
+
+  // Attendance indicators
+  green: '#8BD9AA',
+  greenSoft: '#1B3428',
+
+  amber: '#F2C477',
+  amberSoft: '#382C1D',
+
+  red: '#F293A8',
+  redSoft: '#3C202C',
+
+  // Backward compatibility
+  blue: '#B39AF8',
+  ice: '#F2C477',
+  rose: '#F293A8',
+
+  // Navigation
+  nav: '#1B1A24',
+  navActive: '#B39AF8',
+  navInactive: '#AAA3B9',
+
+  // Appearance
+  switchTrack: '#3C3949',
+  switchActive: '#9674E8',
+  switchThumb: '#FFFFFF',
+
+  // Additional surfaces
+  overlay: 'rgba(0,0,0,0.65)',
+  glass: 'rgba(27,26,36,0.90)',
+
+  // Status bar
+  statusBar: 'light',
+
+  // Shadow
+  shadow: '#000000',
+
+};
 
 // ======================================================
-// GRADIENTS
+// LIGHT GRADIENTS
 // ======================================================
 
-export const G = {
+export const LIGHT_GRADIENTS = {
 
   background: [
     '#FAF9FF',
@@ -97,6 +191,80 @@ export const G = {
 
 };
 
+// ======================================================
+// DARK GRADIENTS
+// ======================================================
+
+export const DARK_GRADIENTS = {
+
+  background: [
+    '#101016',
+    '#14131D',
+    '#1C1929',
+  ],
+
+  primary: [
+    '#654AB7',
+    '#50368F',
+    '#3B286B',
+  ],
+
+  lavender: [
+    '#292438',
+    '#211E2E',
+  ],
+
+  lime: [
+    '#303C24',
+    '#202B19',
+  ],
+
+  surface: [
+    '#24232F',
+    '#1B1A24',
+  ],
+
+};
+
+// ======================================================
+// THEME CONFIGURATION
+// ======================================================
+
+export const THEMES = {
+
+  light: {
+    mode: 'light',
+    isDark: false,
+    colors: LIGHT_COLORS,
+    gradients: LIGHT_GRADIENTS,
+  },
+
+  dark: {
+    mode: 'dark',
+    isDark: true,
+    colors: DARK_COLORS,
+    gradients: DARK_GRADIENTS,
+  },
+
+};
+
+export function getTheme(mode = 'light') {
+
+  return mode === 'dark'
+    ? THEMES.dark
+    : THEMES.light;
+
+}
+
+// ======================================================
+// BACKWARD COMPATIBILITY
+// Existing screens continue using the light palette
+// until migrated to the reactive theme provider.
+// ======================================================
+
+export const C = LIGHT_COLORS;
+
+export const G = LIGHT_GRADIENTS;
 
 // ======================================================
 // TYPOGRAPHY
@@ -157,7 +325,6 @@ export const T = {
 
 };
 
-
 // ======================================================
 // SPACING
 // ======================================================
@@ -176,7 +343,6 @@ export const S = {
 
 };
 
-
 // ======================================================
 // CORNER RADIUS
 // ======================================================
@@ -190,7 +356,6 @@ export const R = {
   pill: 999,
 
 };
-
 
 // ======================================================
 // ANIMATION SYSTEM
@@ -216,62 +381,98 @@ export const M = {
 
 };
 
-
 // ======================================================
 // ATTENDANCE STATUS
 // ======================================================
 
-export const tone = (pct, target, total = 1) => {
+export const tone = (
+  pct,
+  target,
+  total = 1,
+  colors = C
+) => {
 
-  if (!total) return C.muted;
+  if (!total) {
+    return colors.muted;
+  }
 
-  if (pct < target) return C.red;
+  if (pct < target) {
+    return colors.red;
+  }
 
-  if (pct < target + 7) return C.amber;
+  if (pct < target + 7) {
+    return colors.amber;
+  }
 
-  return C.green;
-
-};
-
-
-export const toneSurface = (pct, target, total = 1) => {
-
-  if (!total) return C.lavenderSoft;
-
-  if (pct < target) return C.redSoft;
-
-  if (pct < target + 7) return C.amberSoft;
-
-  return C.greenSoft;
+  return colors.green;
 
 };
 
+export const toneSurface = (
+  pct,
+  target,
+  total = 1,
+  colors = C
+) => {
+
+  if (!total) {
+    return colors.lavenderSoft;
+  }
+
+  if (pct < target) {
+    return colors.redSoft;
+  }
+
+  if (pct < target + 7) {
+    return colors.amberSoft;
+  }
+
+  return colors.greenSoft;
+
+};
 
 // ======================================================
-// SOFT SHADOWS
+// THEME-AWARE SHADOWS
 // ======================================================
 
-export const shadow = (level = 1) => ({
+export const shadow = (
+  level = 1,
+  isDark = false
+) => ({
 
-  shadowColor: '#403475',
+  shadowColor: isDark
+    ? '#000000'
+    : '#403475',
 
-  shadowOpacity: level === 1 ? 0.07 : 0.12,
+  shadowOpacity: isDark
+    ? 0.22
+    : level === 1
+      ? 0.07
+      : 0.12,
 
-  shadowRadius: level === 1 ? 12 : 24,
+  shadowRadius: level === 1
+    ? 12
+    : 24,
 
   shadowOffset: {
     width: 0,
     height: level === 1 ? 4 : 10,
   },
 
-  elevation: level === 1 ? 2 : 5,
+  elevation: level === 1
+    ? 2
+    : 5,
 
 });
 
+// ======================================================
+// BACKWARD-COMPATIBLE GLOW
+// ======================================================
 
-// Backward-compatible replacement for old neon glow.
-
-export const glow = (color, radius = 14) => ({
+export const glow = (
+  color,
+  radius = 14
+) => ({
 
   shadowColor: color,
 

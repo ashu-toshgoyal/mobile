@@ -1,5 +1,5 @@
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Modal,
   Pressable,
@@ -11,7 +11,9 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { C, G, R, shadow } from '../theme';
+import { R, shadow } from '../theme';
+
+import { useTheme } from '../ThemeContext';
 
 import {
   NovaText,
@@ -35,12 +37,55 @@ import {
 
 // ─── CONFIGURATION ─────────────────────
 
+function useScheduleStyles() {
+
+  const {
+    colors,
+    isDark,
+  } = useTheme();
+
+  return useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark]
+  );
+
+}
+
 const PALETTES = [
   { background: '#E9E5FF', ink: '#5940CD' },
   { background: '#EFF9D9', ink: '#405B16' },
   { background: '#DFE9FA', ink: '#425D91' },
   { background: '#F9E5EC', ink: '#A34865' },
   { background: '#F5E9D7', ink: '#8A6134' },
+];
+
+const DARK_PALETTES = [
+
+  {
+    background: '#2B2340',
+    ink: '#C4B0FF',
+  },
+
+  {
+    background: '#29351F',
+    ink: '#D4FA78',
+  },
+
+  {
+    background: '#202D43',
+    ink: '#AFCBFA',
+  },
+
+  {
+    background: '#392330',
+    ink: '#F1ADC4',
+  },
+
+  {
+    background: '#382D20',
+    ink: '#EBC794',
+  },
+
 ];
 
 const WEEKDAYS = [
@@ -86,6 +131,16 @@ function CalendarModal({
   onSelect,
   onClose,
 }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useScheduleStyles();
+
+
   const initial = parseDate(selected);
 
   const [month, setMonth] = useState(
@@ -318,7 +373,7 @@ function CalendarModal({
                             }
                             color={
                               active
-                                ? C.inverse
+                                ? (isDark ? C.bg : '#FFFFFF')
                                 : C.text
                             }
                           >
@@ -331,7 +386,7 @@ function CalendarModal({
                               {
                                 opacity: hasClasses ? 1 : 0,
                                 backgroundColor: active
-                                  ? C.lime
+                                  ? (isDark ? C.bg : C.lime)
                                   : C.primary,
                               },
                             ]}
@@ -397,6 +452,16 @@ function DaySelector({
   timetable,
   onSelect,
 }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useScheduleStyles();
+
+
   const ref = useRef(null);
   const reduced = useReducedMotion();
 
@@ -450,7 +515,7 @@ function DaySelector({
                 size={11}
                 color={
                   active
-                    ? '#E9E5FF'
+                    ? (isDark ? C.bg : '#E9E5FF')
                     : C.muted
                 }
                 weight="semibold"
@@ -463,7 +528,7 @@ function DaySelector({
                 weight="extraBold"
                 color={
                   active
-                    ? C.inverse
+                    ? (isDark ? C.bg : '#FFFFFF')
                     : C.text
                 }
               >
@@ -476,7 +541,7 @@ function DaySelector({
                   {
                     opacity: count ? 1 : 0,
                     backgroundColor: active
-                      ? C.lime
+                      ? (isDark ? C.bg : C.lime)
                       : C.primary,
                   },
                 ]}
@@ -497,12 +562,22 @@ function DailyOutlook({
   count,
   completed,
 }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useScheduleStyles();
+
+
   return (
     <View style={s.outlookCard}>
       <NovaText
         size={10}
         weight="bold"
-        color={C.primaryDark}
+        color={isDark ? C.primary : C.primaryDark}
         style={{ letterSpacing: 1.1 }}
       >
         {date.toLocaleDateString(undefined, {
@@ -515,14 +590,14 @@ function DailyOutlook({
           <CountUp
             value={count}
             size={53}
-            color={C.primaryDark}
+            color={isDark ? C.primary : C.primaryDark}
             duration={450}
             style={{ letterSpacing: -2.5 }}
           />
 
           <NovaText
             size={13}
-            color={C.primaryDark}
+            color={isDark ? C.primary : C.primaryDark}
           >
             Scheduled classes
           </NovaText>
@@ -544,7 +619,7 @@ function DailyOutlook({
           <CountUp
             value={completed}
             size={24}
-            color={C.primaryDark}
+            color={isDark ? C.primary : C.primaryDark}
           />
 
           <NovaText
@@ -561,7 +636,7 @@ function DailyOutlook({
           <CountUp
             value={Math.max(0, count - completed)}
             size={24}
-            color={C.primaryDark}
+            color={isDark ? C.primary : C.primaryDark}
           />
 
           <NovaText
@@ -579,14 +654,14 @@ function DailyOutlook({
 
 // ─── CLASS STATUS ──────────────────────
 
-function classStatus(course, now) {
+function classStatus(course, now, C, isDark) {
   const state = stateOf(course, now);
   const attendance = markOf(course.color);
 
   if (state === 'now') {
     return {
       text: 'In progress',
-      color: C.primaryDark,
+      color: isDark ? C.primary : C.primaryDark,
       background: C.lavender,
     };
   }
@@ -617,7 +692,7 @@ function classStatus(course, now) {
 
   return {
     text: 'Upcoming',
-    color: C.primaryDark,
+    color: isDark ? C.primary : C.primaryDark,
     background: C.surface,
   };
 }
@@ -626,6 +701,16 @@ function classStatus(course, now) {
 // ─── CURRENT LECTURE ───────────────────
 
 function CurrentLecture({ course }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useScheduleStyles();
+
+
   return (
     <GradientCard
       colors={G.primary}
@@ -646,7 +731,7 @@ function CurrentLecture({ course }) {
 
         <Ionicons
           name="time-outline"
-          color={C.inverse}
+          color="#FFFFFF"
           size={25}
         />
       </View>
@@ -654,7 +739,7 @@ function CurrentLecture({ course }) {
       <NovaText
         size={23}
         weight="bold"
-        color={C.inverse}
+        color="#FFFFFF"
         style={{ marginTop: 15 }}
       >
         {course.title || course.code || 'Class'}
@@ -702,10 +787,24 @@ function ClassCard({
   expanded,
   onToggle,
 }) {
-  const palette =
-    PALETTES[index % PALETTES.length];
 
-  const status = classStatus(course, now);
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useScheduleStyles();
+
+
+  const palettes = isDark
+    ? DARK_PALETTES
+    : PALETTES;
+
+  const palette =
+    palettes[index % palettes.length];
+
+  const status = classStatus(course, now, C, isDark);
 
   return (
     <View style={s.timelineRow}>
@@ -896,6 +995,16 @@ function EmptySchedule({
   unavailable,
   outsideSavedRange,
 }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useScheduleStyles();
+
+
   const missing =
     unavailable || outsideSavedRange;
 
@@ -934,7 +1043,7 @@ function EmptySchedule({
                 : 'sparkles'
             }
             size={29}
-            color={C.primary}
+            color={isDark ? C.limeDark : C.primary}
           />
         </View>
       </View>
@@ -969,6 +1078,16 @@ function EmptySchedule({
 // ─── SYNC ERROR ────────────────────────
 
 function SyncWarning({ error, hasSavedData }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useScheduleStyles();
+
+
   if (!error) return null;
 
   return (
@@ -1017,6 +1136,16 @@ export default function Schedule({
   data,
   now = new Date(),
 }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useScheduleStyles();
+
+
   const today = dateKey(now);
 
   const [selected, setSelected] = useState(today);
@@ -1190,7 +1319,7 @@ export default function Schedule({
               <NovaText
                 size={11}
                 weight="semibold"
-                color={C.primaryDark}
+                color={isDark ? C.primary : C.primaryDark}
               >
                 Today
               </NovaText>
@@ -1325,7 +1454,9 @@ export default function Schedule({
 
 // ─── STYLES ────────────────────────────
 
-const s = StyleSheet.create({
+function createStyles(C, isDark) {
+
+  return StyleSheet.create({
   container: {
     paddingHorizontal: 20,
     paddingTop: 10,
@@ -1386,7 +1517,7 @@ const s = StyleSheet.create({
   dayCardActive: {
     backgroundColor: C.primary,
     borderColor: C.primary,
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
   dayDot: {
@@ -1414,7 +1545,9 @@ const s = StyleSheet.create({
     width: 79,
     height: 79,
     borderRadius: 26,
-    backgroundColor: 'rgba(255,255,255,0.5)',
+    backgroundColor: isDark
+      ? C.primarySoft
+      : 'rgba(255,255,255,0.5)',
     alignItems: 'center',
     justifyContent: 'center',
     transform: [{ rotate: '-8deg' }],
@@ -1538,7 +1671,9 @@ const s = StyleSheet.create({
 
   expandedDetails: {
     borderTopWidth: 1,
-    borderTopColor: 'rgba(0,0,0,0.08)',
+    borderTopColor: isDark
+      ? 'rgba(255,255,255,0.12)'
+      : 'rgba(0,0,0,0.08)',
     paddingTop: 15,
     marginTop: 15,
     gap: 4,
@@ -1619,12 +1754,14 @@ const s = StyleSheet.create({
 
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(22,21,45,0.4)',
+    backgroundColor: isDark
+      ? 'rgba(0,0,0,0.65)'
+      : 'rgba(22,21,45,0.4)',
     justifyContent: 'flex-end',
   },
 
   calendarSheet: {
-    backgroundColor: C.bg,
+    backgroundColor: isDark ? C.panel : C.bg,
     borderTopLeftRadius: 34,
     borderTopRightRadius: 34,
     paddingHorizontal: 20,
@@ -1755,3 +1892,5 @@ const s = StyleSheet.create({
     paddingVertical: 10,
   },
 });
+
+}

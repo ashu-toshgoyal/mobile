@@ -2,6 +2,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -49,12 +50,15 @@ import {
 } from './src/storage';
 
 import {
-  C,
-  G,
   R,
   M,
   shadow,
 } from './src/theme';
+
+import {
+  ThemeProvider,
+  useTheme,
+} from './src/ThemeContext';
 
 import {
   Awakening,
@@ -71,6 +75,20 @@ import {
 // ======================================================
 // NAVIGATION CONFIGURATION
 // ======================================================
+
+function useAppStyles() {
+
+  const {
+    colors,
+    isDark,
+  } = useTheme();
+
+  return useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark]
+  );
+
+}
 
 const TABS = [
   {
@@ -120,6 +138,11 @@ function TabItem({
   selected,
   onPress,
 }) {
+
+  const { colors: C } = useTheme();
+
+  const s = useAppStyles();
+
   const scale = useRef(
     new Animated.Value(1)
   ).current;
@@ -170,7 +193,7 @@ function TabItem({
           size={23}
           color={
             selected
-              ? C.inverse
+              ? '#FFFFFF'
               : C.navInactive
           }
         />
@@ -187,6 +210,11 @@ function FloatingTabBar({
   tab,
   setTab,
 }) {
+
+  const { gradients: G } = useTheme();
+
+  const s = useAppStyles();
+
   const [width, setWidth] = useState(0);
 
   const position = useRef(
@@ -303,6 +331,11 @@ function RefreshButton({
   onPress,
   disabled = false,
 }) {
+
+  const { colors: C } = useTheme();
+
+  const s = useAppStyles();
+
   const rotation = useRef(
     new Animated.Value(0)
   ).current;
@@ -422,6 +455,11 @@ function AppHeader({
   onProfile,
   refreshDisabled,
 }) {
+
+  const { colors: C } = useTheme();
+
+  const s = useAppStyles();
+
   return (
     <View style={s.header}>
       <View style={{ flex: 1 }}>
@@ -486,6 +524,11 @@ function SyncStatus({
   status,
   saved,
 }) {
+
+  const { colors: C } = useTheme();
+
+  const s = useAppStyles();
+
   if (!syncing && !error) return null;
 
   return (
@@ -545,6 +588,15 @@ function SyncStatus({
 // ======================================================
 
 function Main() {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useAppStyles();
+
   const bot = useRef(null);
 
   const [phase, setPhase] = useState('boot');
@@ -1285,7 +1337,7 @@ function Main() {
                   style={s.lockGradient}
                 >
                   <NovaText
-                    color={C.inverse}
+                    color="#FFFFFF"
                     size={44}
                     weight="extraBold"
                   >
@@ -1457,7 +1509,7 @@ function Main() {
         onLMSError={onLMSError}
       />
 
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? "light" : "dark"} />
 
     </Background>
   );
@@ -1467,7 +1519,16 @@ function Main() {
 // APPLICATION ENTRY POINT
 // ======================================================
 
-export default function App() {
+function ThemedApplication() {
+
+  const {
+    colors: C,
+    isDark,
+    ready,
+  } = useTheme();
+
+  const s = useAppStyles();
+
   const [fontsLoaded, fontError] =
     useNovaFonts();
 
@@ -1480,7 +1541,7 @@ export default function App() {
     }
   }, [fontError]);
 
-  if (!fontsLoaded && !fontError) {
+  if (!ready || (!fontsLoaded && !fontError)) {
     return (
       <View style={s.fontLoading}>
         <ActivityIndicator
@@ -1488,23 +1549,44 @@ export default function App() {
           size="large"
         />
 
-        <StatusBar style="dark" />
+        <StatusBar style={isDark ? "light" : "dark"} />
       </View>
     );
   }
 
+  return <Main />;
+
+}
+
+// ======================================================
+// ROOT PROVIDERS
+// ======================================================
+
+export default function App() {
+
   return (
+
     <SafeAreaProvider>
-      <Main />
+
+      <ThemeProvider>
+
+        <ThemedApplication />
+
+      </ThemeProvider>
+
     </SafeAreaProvider>
+
   );
+
 }
 
 // ======================================================
 // STYLES
 // ======================================================
 
-const s = StyleSheet.create({
+function createStyles(C, isDark) {
+
+  return StyleSheet.create({
 
   safeArea: {
     flex: 1,
@@ -1547,7 +1629,7 @@ const s = StyleSheet.create({
     borderColor: C.line,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
   avatar: {
@@ -1605,7 +1687,7 @@ const s = StyleSheet.create({
     borderColor: C.line,
     paddingHorizontal: 8,
     paddingVertical: 8,
-    ...shadow(2),
+    ...shadow(2, isDark),
   },
 
   tabInner: {
@@ -1659,7 +1741,7 @@ const s = StyleSheet.create({
     height: 92,
     borderRadius: 28,
     marginBottom: 24,
-    ...shadow(2),
+    ...shadow(2, isDark),
   },
 
   lockGradient: {
@@ -1690,3 +1772,5 @@ const s = StyleSheet.create({
   },
 
 });
+
+}

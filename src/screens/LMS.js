@@ -14,7 +14,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { C, G, shadow } from '../theme';
+import { shadow } from '../theme';
+import { useTheme } from '../ThemeContext';
 import { NovaText, haptic } from '../ui';
 
 import AssignmentDetail from './AssignmentDetail';
@@ -23,7 +24,7 @@ import AssignmentDetail from './AssignmentDetail';
 // COLOUR CONFIGURATION
 // ======================================================
 
-const LMS_COLORS = {
+const LIGHT_LMS_COLORS = {
   purple: '#7950E8',
   lavender: '#ECE6FC',
   lime: '#D9FA79',
@@ -48,6 +49,40 @@ const LMS_COLORS = {
 // ======================================================
 // CONFIGURATION
 // ======================================================
+
+
+const DARK_LMS_COLORS = {
+  ...LIGHT_LMS_COLORS,
+  purple: '#B39AF8',
+  lavender: '#30263F',
+  submitted: '#8BD9AA',
+  submittedSoft: '#1B3428',
+  pending: '#F2C477',
+  pendingSoft: '#382C1D',
+  draft: '#B39AF8',
+  draftSoft: '#30263F',
+  unknown: '#AAA3B9',
+  unknownSoft: '#292733',
+};
+
+function useLMSTheme() {
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const LMS_COLORS = isDark
+    ? DARK_LMS_COLORS
+    : LIGHT_LMS_COLORS;
+
+  const s = useMemo(
+    () => createStyles(C, LMS_COLORS, isDark),
+    [C, LMS_COLORS, isDark]
+  );
+
+  return { C, G, isDark, LMS_COLORS, s };
+}
 
 const SECTIONS = [
   {
@@ -123,7 +158,7 @@ const EMPTY = [];
 // ASSIGNMENT STATUS
 // ======================================================
 
-function getStatus(assignment) {
+function getStatus(assignment, LMS_COLORS) {
   switch (assignment.status) {
 
     case 'submitted':
@@ -168,7 +203,17 @@ function AssignmentRow({
   item,
   onPress,
 }) {
-  const status = getStatus(item);
+
+  const {
+    C,
+    G,
+    isDark,
+    LMS_COLORS,
+    s,
+  } = useLMSTheme();
+
+
+  const status = getStatus(item, LMS_COLORS);
 
   return (
     <Pressable
@@ -303,6 +348,16 @@ function SubjectRow({
   onPress,
 }) {
 
+  const {
+    C,
+    G,
+    isDark,
+    LMS_COLORS,
+    s,
+  } = useLMSTheme();
+
+
+
   const list = assignments.filter(
     item =>
       String(item.courseId) === String(course.id)
@@ -412,6 +467,16 @@ function WorkspaceCard({
   unknown,
   total,
 }) {
+
+  const {
+    C,
+    G,
+    isDark,
+    LMS_COLORS,
+    s,
+  } = useLMSTheme();
+
+
 
   const completion =
     total > 0
@@ -577,6 +642,16 @@ export default function LMS({
   disabled = false,
   onSync,
 }) {
+
+  const {
+    C,
+    G,
+    isDark,
+    LMS_COLORS,
+    s,
+  } = useLMSTheme();
+
+
 
   // ====================================================
   // LOCAL STATE
@@ -1292,6 +1367,8 @@ export default function LMS({
                     onChangeText={setQuery}
                     placeholder="Search assignments"
                     placeholderTextColor={C.muted}
+                    keyboardAppearance={isDark ? 'dark' : 'light'}
+                    selectionColor={C.primary}
                     style={s.searchInput}
                     autoCorrect={false}
                     returnKeyType="search"
@@ -1358,9 +1435,7 @@ export default function LMS({
                           weight="semibold"
 
                           color={
-                            selected
-                              ? '#FFFFFF'
-                              : C.muted
+                            selected ? C.inverse : C.muted
                           }
 
                         >
@@ -1613,7 +1688,7 @@ export default function LMS({
                           s.toolIcon,
                           {
                             backgroundColor:
-                              tool.background,
+                              isDark ? C.primarySoft : tool.background,
                           },
                         ]}
 
@@ -1622,7 +1697,7 @@ export default function LMS({
                         <Ionicons
                           name={tool.icon}
                           size={25}
-                          color={tool.color}
+                          color={isDark ? C.primary : tool.color}
                         />
 
                       </View>
@@ -1723,7 +1798,8 @@ export default function LMS({
 // STYLES
 // ======================================================
 
-const s = StyleSheet.create({
+function createStyles(C, LMS_COLORS, isDark) {
+  return StyleSheet.create({
 
   container: {
     flex: 1,
@@ -1764,7 +1840,7 @@ const s = StyleSheet.create({
     backgroundColor: C.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
   connection: {
@@ -1798,7 +1874,7 @@ const s = StyleSheet.create({
     borderRadius: 25,
     padding: 24,
     gap: 18,
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
   connectIcon: {
@@ -2054,7 +2130,7 @@ const s = StyleSheet.create({
     padding: 15,
     gap: 12,
     marginBottom: 11,
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
   assignmentMain: {
@@ -2111,7 +2187,7 @@ const s = StyleSheet.create({
     borderColor: C.line,
     borderRadius: 18,
     marginBottom: 10,
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
   subjectIcon: {
@@ -2180,7 +2256,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: C.line,
     gap: 10,
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
   toolIcon: {
@@ -2213,3 +2289,4 @@ const s = StyleSheet.create({
   },
 
 });
+}

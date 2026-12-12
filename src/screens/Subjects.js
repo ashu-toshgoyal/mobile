@@ -1,6 +1,7 @@
 
 import {
   useState,
+  useMemo,
   useEffect,
   useRef,
 } from 'react';
@@ -21,11 +22,12 @@ import {
 } from 'react-native-safe-area-context';
 
 import {
-  C,
   R,
   M,
   shadow,
 } from '../theme';
+
+import { useTheme } from '../ThemeContext';
 
 import {
   NovaText,
@@ -46,6 +48,20 @@ import {
 // ======================================================
 // EDITORIAL SUBJECT PALETTES
 // ======================================================
+
+function useSubjectStyles() {
+
+  const {
+    colors,
+    isDark,
+  } = useTheme();
+
+  return useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark]
+  );
+
+}
 
 const PALETTES = [
 
@@ -92,6 +108,46 @@ const PALETTES = [
 // HELPERS
 // ======================================================
 
+const DARK_PALETTES = [
+
+  {
+    background: '#2B2340',
+    ink: '#C4B0FF',
+    accent: '#625086',
+  },
+
+  {
+    background: '#29351F',
+    ink: '#D4FA78',
+    accent: '#526B36',
+  },
+
+  {
+    background: '#202D43',
+    ink: '#AFCBFA',
+    accent: '#45618A',
+  },
+
+  {
+    background: '#392330',
+    ink: '#F1ADC4',
+    accent: '#80465C',
+  },
+
+  {
+    background: '#382D20',
+    ink: '#EBC794',
+    accent: '#80603B',
+  },
+
+  {
+    background: '#20352F',
+    ink: '#A0DFCC',
+    accent: '#417568',
+  },
+
+];
+
 const subjectName = course =>
   course?.name ||
   course?.title ||
@@ -110,8 +166,15 @@ const stamp = date => {
 };
 
 
-const getPalette = index =>
-  PALETTES[index % PALETTES.length];
+const getPalette = (index, isDark = false) => {
+
+  const palettes = isDark
+    ? DARK_PALETTES
+    : PALETTES;
+
+  return palettes[index % palettes.length];
+
+};
 
 
 function logStatus(log) {
@@ -164,6 +227,15 @@ function subjectIcon(course) {
 
 function JournalHeader({ count }) {
 
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useSubjectStyles();
+
+
+
   return (
 
     <View style={s.header}>
@@ -175,7 +247,7 @@ function JournalHeader({ count }) {
         <NovaText
           size={10}
           weight="bold"
-          color={C.primaryDark}
+          color={isDark ? C.primary : C.primaryDark}
           style={{ letterSpacing: 1.5 }}
         >
           ACADEMIC JOURNAL
@@ -227,6 +299,15 @@ function SubjectSelector({
 
 }) {
 
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useSubjectStyles();
+
+
+
   return (
 
     <ScrollView
@@ -241,7 +322,7 @@ function SubjectSelector({
 
       {courses.map((course, index) => {
 
-        const palette = getPalette(index);
+        const palette = getPalette(index, isDark);
 
         const active = selected === index;
 
@@ -348,7 +429,16 @@ function EditorialCard({
 
 }) {
 
-  const palette = getPalette(index);
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useSubjectStyles();
+
+
+
+  const palette = getPalette(index, isDark);
 
   const a = course.attended || 0;
 
@@ -449,7 +539,9 @@ function EditorialCard({
                 s.editorialArrow,
                 {
                   backgroundColor:
-                    'rgba(255,255,255,0.45)',
+                    isDark
+                      ? 'rgba(255,255,255,0.08)'
+                      : 'rgba(255,255,255,0.45)',
                 },
               ]}
             >
@@ -681,6 +773,15 @@ function Pagination({
 
 }) {
 
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useSubjectStyles();
+
+
+
   return (
 
     <View style={s.pagination}>
@@ -724,6 +825,15 @@ function AttendanceRuler({
   hasRecords,
 
 }) {
+
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useSubjectStyles();
+
+
 
   const progress = useRef(
     new Animated.Value(value)
@@ -796,7 +906,7 @@ function AttendanceRuler({
 
             weight="semibold"
 
-            color={C.primaryDark}
+            color={isDark ? C.primary : C.primaryDark}
 
           >
 
@@ -944,6 +1054,15 @@ function AttendancePosition({
 
 }) {
 
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useSubjectStyles();
+
+
+
   const a = course.attended || 0;
 
   const t = course.total || 0;
@@ -993,7 +1112,7 @@ function AttendancePosition({
 
     : skip > 0
 
-      ? C.limeDark
+      ? (isDark ? C.lime : C.limeDark)
 
       : C.amber;
 
@@ -1154,6 +1273,15 @@ function LectureJourney({
 
 }) {
 
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useSubjectStyles();
+
+
+
   const ordered = [...logs].sort(
 
     (a, b) => stamp(a.date) - stamp(b.date)
@@ -1224,11 +1352,11 @@ function LectureJourney({
 
                   status === 'present'
 
-                    ? '#A7C6AC'
+                    ? (isDark ? '#548B66' : '#A7C6AC')
 
                     : status === 'absent'
 
-                      ? '#EDB3C3'
+                      ? (isDark ? '#AC5872' : '#EDB3C3')
 
                       : C.lavenderDeep;
 
@@ -1274,7 +1402,7 @@ function LectureJourney({
 
               <Legend
 
-                color="#A7C6AC"
+                color={isDark ? "#548B66" : "#A7C6AC"}
 
                 label={`Present (${present})`}
 
@@ -1282,7 +1410,7 @@ function LectureJourney({
 
               <Legend
 
-                color="#EDB3C3"
+                color={isDark ? "#AC5872" : "#EDB3C3"}
 
                 label={`Absent (${absent})`}
 
@@ -1355,6 +1483,15 @@ function LectureJourney({
 
 function Legend({ color, label }) {
 
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useSubjectStyles();
+
+
+
   return (
 
     <View style={s.legendItem}>
@@ -1392,6 +1529,15 @@ function SelectedRecord({
   onClose,
 
 }) {
+
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useSubjectStyles();
+
+
 
   if (!record) return null;
 
@@ -1524,6 +1670,15 @@ function SelectedRecord({
 
 function ExploreButton({ onPress }) {
 
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useSubjectStyles();
+
+
+
   return (
 
     <MotionPressable
@@ -1546,7 +1701,7 @@ function ExploreButton({ onPress }) {
 
             size={14}
 
-            color={C.inverse}
+            color={isDark ? C.text : C.inverse}
 
             weight="semibold"
 
@@ -1560,7 +1715,7 @@ function ExploreButton({ onPress }) {
 
             size={10}
 
-            color="#C7C3DB"
+            color={isDark ? C.muted : "#C7C3DB"}
 
             style={{ marginTop: 4 }}
 
@@ -1580,7 +1735,7 @@ function ExploreButton({ onPress }) {
 
             size={23}
 
-            color={C.text}
+            color={C.limeDark}
 
           />
 
@@ -1606,6 +1761,15 @@ function JournalFilters({
   logs,
 
 }) {
+
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useSubjectStyles();
+
+
 
   const options = [
 
@@ -1735,6 +1899,15 @@ function JournalFilters({
 // ======================================================
 
 function JournalRecord({ log, last }) {
+
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useSubjectStyles();
+
+
 
   const status = logStatus(log);
 
@@ -1869,6 +2042,15 @@ function FullJournal({
   onClose,
 
 }) {
+
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useSubjectStyles();
+
+
 
   const [filter, setFilter] = useState('all');
 
@@ -2201,6 +2383,15 @@ export default function Subjects({
 
 }) {
 
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useSubjectStyles();
+
+
+
   const { width } = useWindowDimensions();
 
   const reduced = useReducedMotion();
@@ -2233,7 +2424,7 @@ export default function Subjects({
 
   const course = courses[index];
 
-  const palette = getPalette(index);
+  const palette = getPalette(index, isDark);
 
   const logs = Array.isArray(course?.logs)
 
@@ -2637,9 +2828,7 @@ export default function Subjects({
 
             course={openedCourse}
 
-            palette={getPalette(
-              Math.max(0, openedIndex)
-            )}
+            palette={getPalette(Math.max(0, openedIndex), isDark)}
 
             target={target}
 
@@ -2662,7 +2851,9 @@ export default function Subjects({
 // STYLES
 // ======================================================
 
-const s = StyleSheet.create({
+function createStyles(C, isDark) {
+
+  return StyleSheet.create({
 
   container: {
     paddingHorizontal: 20,
@@ -2835,7 +3026,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 26,
     padding: 19,
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
   targetBadge: {
@@ -2904,7 +3095,9 @@ const s = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.5)',
+    backgroundColor: isDark
+      ? 'rgba(255,255,255,0.07)'
+      : 'rgba(255,255,255,0.5)',
   },
 
   positionNumber: {
@@ -2971,7 +3164,7 @@ const s = StyleSheet.create({
   exploreButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: C.text,
+    backgroundColor: isDark ? C.elevated : C.text,
     borderRadius: 25,
     padding: 17,
     gap: 12,
@@ -3086,3 +3279,5 @@ const s = StyleSheet.create({
   },
 
 });
+
+}
