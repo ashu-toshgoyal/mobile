@@ -1,5 +1,5 @@
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   ScrollView,
@@ -12,11 +12,11 @@ import Slider from '@react-native-community/slider';
 import { Ionicons } from '@expo/vector-icons';
 
 import {
-  C,
-  G,
   R,
   shadow,
 } from '../theme';
+
+import { useTheme } from '../ThemeContext';
 
 import {
   NovaText,
@@ -42,6 +42,20 @@ import {
 // CONFIGURATION
 // ======================================================
 
+function usePlannerStyles() {
+
+  const {
+    colors,
+    isDark,
+  } = useTheme();
+
+  return useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark]
+  );
+
+}
+
 const MIN_TARGET = 50;
 const MAX_TARGET = 95;
 const MAX_CLASSES = 60;
@@ -61,7 +75,7 @@ const subjectName = course =>
 // ATTENDANCE STATUS
 // ======================================================
 
-function getStatus(attended, total, target) {
+function getStatus(C, attended, total, target) {
 
   if (!total) {
     return {
@@ -122,6 +136,16 @@ function getStatus(attended, total, target) {
 
 function PlannerHeader({ onReset }) {
 
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = usePlannerStyles();
+
+
+
   return (
     <View style={s.header}>
 
@@ -163,7 +187,7 @@ function PlannerHeader({ onReset }) {
           <NovaText
             size={12}
             weight="semibold"
-            color={C.primaryDark}
+            color={isDark ? C.primary : C.primaryDark}
           >
             Reset
           </NovaText>
@@ -182,6 +206,16 @@ function PlannerHeader({ onReset }) {
 // ======================================================
 
 function ModeSwitcher({ mode, setMode }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = usePlannerStyles();
+
+
 
   const modes = [
     {
@@ -260,6 +294,16 @@ function SubjectSelector({
   onSelect,
 }) {
 
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = usePlannerStyles();
+
+
+
   const options = [
     { code: 'ALL', name: 'Overall' },
     ...courses,
@@ -330,6 +374,16 @@ function TargetSlider({
   onComplete,
 }) {
 
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = usePlannerStyles();
+
+
+
   const lastTick = useRef(0);
   const lastValue = useRef(value);
 
@@ -393,7 +447,7 @@ function TargetSlider({
           <NovaText
             size={25}
             weight="extraBold"
-            color={C.primaryDark}
+            color={isDark ? C.primary : C.primaryDark}
           >
             {value}%
           </NovaText>
@@ -477,6 +531,16 @@ function ProjectionCard({
   simulated,
 }) {
 
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = usePlannerStyles();
+
+
+
   const hasData = total > 0;
   const safe = hasData && projected >= target;
 
@@ -516,7 +580,7 @@ function ProjectionCard({
           <Ionicons
             name="analytics-outline"
             size={22}
-            color={C.inverse}
+            color="#FFFFFF"
           />
 
         </View>
@@ -540,7 +604,7 @@ function ProjectionCard({
               decimals={1}
               suffix="%"
               size={39}
-              color={C.inverse}
+              color="#FFFFFF"
               duration={280}
               style={{
                 letterSpacing: -1.8,
@@ -550,7 +614,7 @@ function ProjectionCard({
           ) : (
             <NovaText
               size={39}
-              color={C.inverse}
+              color="#FFFFFF"
               weight="bold"
             >
               —
@@ -573,7 +637,7 @@ function ProjectionCard({
                   ? C.lavender
                   : safe
                     ? C.lime
-                    : '#FFE2E8',
+                    : isDark ? C.redSoft : '#FFE2E8',
               },
             ]}
           >
@@ -622,7 +686,7 @@ function ProjectionCard({
         >
 
           <NovaText
-            color={C.inverse}
+            color="#FFFFFF"
             size={24}
             weight="bold"
           >
@@ -681,6 +745,16 @@ function CounterButton({
   label,
 }) {
 
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = usePlannerStyles();
+
+
+
   return (
     <MotionPressable
       feedback={false}
@@ -723,6 +797,16 @@ function Counter({
   variant,
   disabled,
 }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = usePlannerStyles();
+
+
 
   const isMiss = variant === 'miss';
 
@@ -799,7 +883,7 @@ function Counter({
 
         <CounterButton
           icon="add"
-          color="#FFFFFF"
+          color={isDark ? C.bg : '#FFFFFF'}
           background={color}
           label={`Increase ${label}`}
           disabled={disabled || value >= MAX_CLASSES}
@@ -824,8 +908,17 @@ function AdviceCard({
   overall,
 }) {
 
-  const status = getStatus(
-    attended,
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = usePlannerStyles();
+
+
+
+  const status = getStatus(C, attended,
     total,
     target
   );
@@ -942,12 +1035,22 @@ function SubjectBunkCard({
   onPress,
 }) {
 
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = usePlannerStyles();
+
+
+
   const a = course.attended || 0;
   const t = course.total || 0;
 
   const percentage = t ? pct(a, t) : 0;
 
-  const status = getStatus(a, t, target);
+  const status = getStatus(C, a, t, target);
 
   const below = t > 0 && percentage < target;
 
@@ -1089,6 +1192,16 @@ function SubjectFilters({
   setFilter,
 }) {
 
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = usePlannerStyles();
+
+
+
   const options = [
     ['all', 'All subjects'],
     ['safe', 'Can bunk'],
@@ -1158,14 +1271,23 @@ function SubjectOverview({
   onSelect,
 }) {
 
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = usePlannerStyles();
+
+
+
   const [filter, setFilter] = useState('all');
 
   const graded = courses.filter(c => c.total > 0);
 
   const safeCount = graded.filter(course => {
 
-    return getStatus(
-      course.attended,
+    return getStatus(C, course.attended,
       course.total,
       target
     ).skip > 0;
@@ -1176,8 +1298,7 @@ function SubjectOverview({
 
   const filtered = courses.filter(course => {
 
-    const status = getStatus(
-      course.attended || 0,
+    const status = getStatus(C, course.attended || 0,
       course.total || 0,
       target
     );
@@ -1222,27 +1343,27 @@ function SubjectOverview({
           <Ionicons
             name="shield-checkmark-outline"
             size={23}
-            color={C.limeDark}
+            color={isDark ? C.lime : C.limeDark}
           />
 
           <CountUp
             value={safeCount}
             size={33}
-            color={C.limeDark}
+            color={isDark ? C.lime : C.limeDark}
             duration={300}
           />
 
           <NovaText
             size={12}
             weight="semibold"
-            color={C.limeDark}
+            color={isDark ? C.lime : C.limeDark}
           >
             Can bunk
           </NovaText>
 
           <NovaText
             size={10}
-            color={C.limeDark}
+            color={isDark ? C.lime : C.limeDark}
           >
             Subjects with a buffer
           </NovaText>
@@ -1376,6 +1497,16 @@ export default function Bunk({
   target,
   setTarget,
 }) {
+
+  const {
+    colors: C,
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = usePlannerStyles();
+
+
 
   const courses = Array.isArray(data?.courses)
     ? data.courses
@@ -1806,7 +1937,9 @@ export default function Bunk({
 // STYLES
 // ======================================================
 
-const s = StyleSheet.create({
+function createStyles(C, isDark) {
+
+  return StyleSheet.create({
 
   container: {
     paddingHorizontal: 20,
@@ -1865,7 +1998,7 @@ const s = StyleSheet.create({
 
   segmentActive: {
     backgroundColor: C.primary,
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
 
@@ -1953,7 +2086,7 @@ const s = StyleSheet.create({
     borderRadius: 24,
     padding: 16,
     gap: 15,
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
   counterHeader: {
@@ -1994,7 +2127,7 @@ const s = StyleSheet.create({
     borderColor: C.line,
     borderRadius: 25,
     padding: 18,
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
   targetValue: {
@@ -2070,7 +2203,7 @@ const s = StyleSheet.create({
     borderRadius: 23,
     padding: 16,
     gap: 16,
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
   subjectHeader: {
@@ -2141,3 +2274,5 @@ const s = StyleSheet.create({
   },
 
 });
+
+}

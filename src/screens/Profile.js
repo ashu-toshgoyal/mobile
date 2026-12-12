@@ -1,5 +1,5 @@
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   Alert,
@@ -13,12 +13,12 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 
 import {
-  C,
-  G,
   R,
   M,
   shadow,
 } from '../theme';
+
+import { useTheme } from '../ThemeContext';
 
 import {
   NovaText,
@@ -27,12 +27,27 @@ import {
   FadeIn,
   haptic,
   useReducedMotion,
+  AppearanceToggle,
 } from '../ui';
 
 
 // ======================================================
 // CREATOR CONFIGURATION
 // ======================================================
+
+function useProfileStyles() {
+
+  const {
+    colors,
+    isDark,
+  } = useTheme();
+
+  return useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark]
+  );
+
+}
 
 const CREATORS = [
   {
@@ -78,6 +93,36 @@ const CREATORS = [
     ],
   },
 ];
+
+const DARK_CREATOR_PALETTES = [
+
+  {
+    background: '#2B233D',
+    avatar: '#473567',
+    outer: '#382B50',
+    ink: '#C1A9FF',
+    orbit: '#9674E8',
+  },
+
+  {
+    background: '#252E1D',
+    avatar: '#3D4F27',
+    outer: '#303C23',
+    ink: '#D4FA78',
+    orbit: '#91B144',
+  },
+
+];
+
+const DARK_CREATORS = CREATORS.map(
+  (creator, index) => ({
+
+    ...creator,
+
+    ...DARK_CREATOR_PALETTES[index],
+
+  })
+);
 
 const PARTICLE_COUNT = 24;
 
@@ -143,6 +188,11 @@ function formatSync(value) {
 // ======================================================
 
 function StudentAvatar({ name }) {
+
+  const { colors: C } = useTheme();
+
+  const s = useProfileStyles();
+
   const reduced = useReducedMotion();
 
   const scale = useRef(
@@ -208,6 +258,14 @@ function StudentAvatar({ name }) {
 // ======================================================
 
 function StudentPass({ studentName, studentId }) {
+
+  const {
+    colors: C,
+    gradients: G,
+  } = useTheme();
+
+  const s = useProfileStyles();
+
   const [revealed, setRevealed] = useState(false);
 
   function toggleId() {
@@ -225,7 +283,7 @@ function StudentPass({ studentName, studentId }) {
         <NovaText
           size={26}
           weight="extraBold"
-          color={C.inverse}
+          color="#FFFFFF"
           style={{ letterSpacing: -1.2 }}
         >
           Nova.
@@ -255,7 +313,7 @@ function StudentPass({ studentName, studentId }) {
         <NovaText
           size={23}
           weight="bold"
-          color={C.inverse}
+          color="#FFFFFF"
           style={s.studentName}
         >
           {studentName || 'Student'}
@@ -283,7 +341,7 @@ function StudentPass({ studentName, studentId }) {
             <NovaText
               size={15}
               weight="bold"
-              color={C.inverse}
+              color="#FFFFFF"
               style={{ flexShrink: 1 }}
             >
               {revealed
@@ -310,7 +368,7 @@ function StudentPass({ studentName, studentId }) {
                         ? 'eye-off-outline'
                         : 'eye-outline'
                     }
-                    color={C.inverse}
+                    color="#FFFFFF"
                     size={17}
                   />
                 </View>
@@ -375,6 +433,9 @@ function createParticles(creator) {
 // ======================================================
 
 function Particle({ particle, progress }) {
+
+  const s = useProfileStyles();
+
   const translateX = progress.interpolate({
     inputRange: [0, 0.65, 1],
     outputRange: [
@@ -449,6 +510,9 @@ function Particle({ particle, progress }) {
 // ======================================================
 
 function Shockwave({ progress, color, second = false }) {
+
+  const s = useProfileStyles();
+
   const scale = progress.interpolate({
     inputRange: second
       ? [0, 0.1, 0.7, 1]
@@ -490,6 +554,9 @@ function Shockwave({ progress, color, second = false }) {
 // ======================================================
 
 function CreatorCard({ creator, index }) {
+
+  const s = useProfileStyles();
+
   const reduced = useReducedMotion();
 
   const [particles, setParticles] = useState([]);
@@ -876,6 +943,18 @@ function CreatorCard({ creator, index }) {
 // ======================================================
 
 function AboutNova() {
+
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useProfileStyles();
+
+  const creators = isDark
+    ? DARK_CREATORS
+    : CREATORS;
+
   return (
     <View style={s.aboutSection}>
 
@@ -932,7 +1011,7 @@ function AboutNova() {
         </View>
 
         <View style={s.creatorRow}>
-          {CREATORS.map((creator, index) => (
+          {creators.map((creator, index) => (
             <CreatorCard
               key={creator.initials}
               creator={creator}
@@ -1002,11 +1081,20 @@ function InfoRow({
   icon,
   title,
   description,
-  color = C.primary,
-  background = C.lavender,
+  color,
+  background,
   rightIcon,
   last,
 }) {
+
+  const { colors: C } = useTheme();
+
+  const s = useProfileStyles();
+
+  color = color ?? C.primary;
+
+  background = background ?? C.lavender;
+
   return (
     <View
       style={[
@@ -1061,6 +1149,14 @@ function InfoRow({
 // ======================================================
 
 function Workspace({ savedAt }) {
+
+  const {
+    colors: C,
+    isDark,
+  } = useTheme();
+
+  const s = useProfileStyles();
+
   return (
     <View style={{ gap: 13 }}>
       <NovaText
@@ -1088,7 +1184,7 @@ function Workspace({ savedAt }) {
           icon="phone-portrait-outline"
           title="Device storage"
           description="Your saved account and attendance data"
-          color={C.limeDark}
+          color={isDark ? C.lime : C.limeDark}
           background={C.limeSoft}
           last
         />
@@ -1103,6 +1199,11 @@ function Workspace({ savedAt }) {
 // ======================================================
 
 function AccountManagement({ onForget }) {
+
+  const { colors: C } = useTheme();
+
+  const s = useProfileStyles();
+
   function confirmForget() {
     haptic.warning();
 
@@ -1195,12 +1296,45 @@ function AccountManagement({ onForget }) {
 // MAIN PROFILE SCREEN
 // ======================================================
 
+function AppearanceSettings() {
+
+  return (
+
+    <View style={{ gap: 13 }}>
+
+      <NovaText
+
+        size={19}
+
+        weight="bold"
+
+        style={{ letterSpacing: -0.5 }}
+
+      >
+
+        Appearance
+
+      </NovaText>
+
+      <AppearanceToggle />
+
+    </View>
+
+  );
+
+}
+
 export default function Profile({
   studentName,
   studentId,
   savedAt,
   onForget,
 }) {
+
+  const { colors: C } = useTheme();
+
+  const s = useProfileStyles();
+
   return (
     <ScrollView
       style={{ flex: 1 }}
@@ -1245,6 +1379,10 @@ export default function Profile({
         />
       </FadeIn>
 
+      <FadeIn delay={65}>
+        <AppearanceSettings />
+      </FadeIn>
+
       <FadeIn delay={90}>
         <Workspace savedAt={savedAt} />
       </FadeIn>
@@ -1275,7 +1413,9 @@ export default function Profile({
 // STYLES
 // ======================================================
 
-const s = StyleSheet.create({
+function createStyles(C, isDark) {
+
+  return StyleSheet.create({
 
   // GENERAL
 
@@ -1306,7 +1446,7 @@ const s = StyleSheet.create({
     borderRadius: 32,
     padding: 23,
     overflow: 'hidden',
-    ...shadow(2),
+    ...shadow(2, isDark),
   },
 
   identity: {
@@ -1415,7 +1555,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: C.line,
     paddingHorizontal: 15,
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
   infoRow: {
@@ -1450,7 +1590,7 @@ const s = StyleSheet.create({
     borderColor: C.line,
     padding: 16,
     gap: 13,
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
   forgetIcon: {
@@ -1481,7 +1621,7 @@ const s = StyleSheet.create({
     borderColor: C.line,
     padding: 15,
     gap: 15,
-    ...shadow(1),
+    ...shadow(1, isDark),
   },
 
   aboutBrand: {
@@ -1679,3 +1819,5 @@ const s = StyleSheet.create({
   },
 
 });
+
+}

@@ -1,6 +1,7 @@
 
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -11,11 +12,14 @@ import {
   Easing,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
 
 import * as Haptics from 'expo-haptics';
+
+import { Ionicons } from '@expo/vector-icons';
 
 import { useFonts } from 'expo-font';
 
@@ -37,14 +41,13 @@ import Svg, {
 } from 'react-native-svg';
 
 import {
-  C,
-  G,
   F,
   R,
   M,
   shadow,
 } from './theme';
 
+import { useTheme } from './ThemeContext';
 
 // ======================================================
 // FONT LOADING
@@ -64,6 +67,23 @@ export function useNovaFonts() {
 
 }
 
+// ======================================================
+// REACTIVE STYLES
+// ======================================================
+
+function useUIStyles() {
+
+  const {
+    colors,
+    isDark,
+  } = useTheme();
+
+  return useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark]
+  );
+
+}
 
 // ======================================================
 // REDUCED MOTION
@@ -71,7 +91,8 @@ export function useNovaFonts() {
 
 export function useReducedMotion() {
 
-  const [reduced, setReduced] = useState(false);
+  const [reduced, setReduced] =
+    useState(false);
 
   useEffect(() => {
 
@@ -80,7 +101,9 @@ export function useReducedMotion() {
     AccessibilityInfo.isReduceMotionEnabled()
       .then(value => {
 
-        if (active) setReduced(value);
+        if (active) {
+          setReduced(value);
+        }
 
       })
       .catch(() => {});
@@ -104,7 +127,6 @@ export function useReducedMotion() {
   return reduced;
 
 }
-
 
 // ======================================================
 // HAPTIC ENGINE
@@ -169,44 +191,59 @@ export const haptic = {
 
 };
 
+// ======================================================
+// TYPOGRAPHY
+// ======================================================
 
-// ======================================================
-// TYPOGRAPHY COMPONENT
-// ======================================================
+const FONT_WEIGHTS = {
+
+  regular: F.regular,
+  medium: F.medium,
+  semibold: F.semibold,
+  bold: F.bold,
+  extraBold: F.extraBold,
+
+};
 
 export function NovaText({
 
   children,
+
   size = 15,
+
   weight = 'medium',
-  color = C.text,
+
+  color,
+
   style,
+
   ...props
 
 }) {
 
-  const weights = {
-
-    regular: F.regular,
-    medium: F.medium,
-    semibold: F.semibold,
-    bold: F.bold,
-    extraBold: F.extraBold,
-
-  };
+  const { colors: C } = useTheme();
 
   return (
 
     <Text
+
       {...props}
+
       style={[
+
         {
-          fontFamily: weights[weight] || F.medium,
+          fontFamily:
+            FONT_WEIGHTS[weight] || F.medium,
+
           fontSize: size,
-          color,
+
+          color: color ?? C.text,
         },
+
         style,
+
       ]}
+
     >
 
       {children}
@@ -217,12 +254,18 @@ export function NovaText({
 
 }
 
-
 // ======================================================
 // GLOBAL BACKGROUND
 // ======================================================
 
 export function Background({ children }) {
+
+  const {
+    gradients: G,
+    isDark,
+  } = useTheme();
+
+  const s = useUIStyles();
 
   return (
 
@@ -240,15 +283,29 @@ export function Background({ children }) {
 
       />
 
-      <View
-        pointerEvents="none"
-        style={s.decorativeTop}
-      />
+      {!isDark && (
 
-      <View
-        pointerEvents="none"
-        style={s.decorativeBottom}
-      />
+        <>
+
+          <View
+
+            pointerEvents="none"
+
+            style={s.decorativeTop}
+
+          />
+
+          <View
+
+            pointerEvents="none"
+
+            style={s.decorativeBottom}
+
+          />
+
+        </>
+
+      )}
 
       {children}
 
@@ -258,7 +315,6 @@ export function Background({ children }) {
 
 }
 
-
 // ======================================================
 // ANIMATED PRESSABLE
 // ======================================================
@@ -266,11 +322,17 @@ export function Background({ children }) {
 export function MotionPressable({
 
   children,
+
   onPress,
+
   style,
+
   disabled = false,
+
   feedback = 'light',
+
   scaleTo = 0.97,
+
   ...props
 
 }) {
@@ -312,13 +374,18 @@ export function MotionPressable({
   return (
 
     <Animated.View
+
       style={[
+
         style,
+
         {
           transform: [{ scale }],
           opacity: disabled ? 0.5 : 1,
         },
+
       ]}
+
     >
 
       <Pressable
@@ -327,17 +394,9 @@ export function MotionPressable({
 
         disabled={disabled}
 
-        onPressIn={() => {
+        onPressIn={() => animate(scaleTo)}
 
-          animate(scaleTo);
-
-        }}
-
-        onPressOut={() => {
-
-          animate(1);
-
-        }}
+        onPressOut={() => animate(1)}
 
         onPress={() => {
 
@@ -363,7 +422,6 @@ export function MotionPressable({
 
 }
 
-
 // ======================================================
 // PANEL
 // ======================================================
@@ -371,17 +429,24 @@ export function MotionPressable({
 export function Panel({
 
   children,
+
   style,
+
   color,
+
   onPress,
 
 }) {
+
+  const s = useUIStyles();
 
   const panelStyle = [
 
     s.panel,
 
-    color && { borderColor: color },
+    color && {
+      borderColor: color,
+    },
 
     style,
 
@@ -417,7 +482,6 @@ export function Panel({
 
 }
 
-
 // ======================================================
 // GRADIENT CARD
 // ======================================================
@@ -425,17 +489,24 @@ export function Panel({
 export function GradientCard({
 
   children,
-  colors = G.primary,
+
+  colors,
+
   style,
+
   onPress,
 
 }) {
+
+  const { gradients: G } = useTheme();
+
+  const s = useUIStyles();
 
   const content = (
 
     <LinearGradient
 
-      colors={colors}
+      colors={colors ?? G.primary}
 
       start={{ x: 0, y: 0 }}
 
@@ -457,8 +528,11 @@ export function GradientCard({
   return onPress ? (
 
     <MotionPressable
+
       onPress={onPress}
+
       feedback="light"
+
     >
 
       {content}
@@ -469,7 +543,6 @@ export function GradientCard({
 
 }
 
-
 // ======================================================
 // LABEL
 // ======================================================
@@ -477,10 +550,14 @@ export function GradientCard({
 export function Label({
 
   children,
-  color = C.muted,
+
+  color,
+
   style,
 
 }) {
+
+  const { colors: C } = useTheme();
 
   return (
 
@@ -490,13 +567,16 @@ export function Label({
 
       weight="semibold"
 
-      color={color}
+      color={color ?? C.muted}
 
       style={[
+
         {
           letterSpacing: 0.1,
         },
+
         style,
+
       ]}
 
     >
@@ -509,7 +589,6 @@ export function Label({
 
 }
 
-
 // ======================================================
 // BUTTON
 // ======================================================
@@ -517,12 +596,23 @@ export function Label({
 export function Btn({
 
   title,
+
   onPress,
+
   soft = false,
+
   disabled = false,
+
   style,
 
 }) {
+
+  const {
+    colors: C,
+    gradients: G,
+  } = useTheme();
+
+  const s = useUIStyles();
 
   return (
 
@@ -545,8 +635,11 @@ export function Btn({
         <View style={[s.btn, s.btnSoft]}>
 
           <NovaText
+
             weight="semibold"
+
             color={C.text}
+
           >
 
             {title}
@@ -573,7 +666,7 @@ export function Btn({
 
             weight="semibold"
 
-            color={C.inverse}
+            color="#FFFFFF"
 
           >
 
@@ -591,7 +684,6 @@ export function Btn({
 
 }
 
-
 // ======================================================
 // ANIMATED PROGRESS BAR
 // ======================================================
@@ -599,10 +691,16 @@ export function Btn({
 export function Bar({
 
   value = 0,
-  color = C.primary,
+
+  color,
+
   target,
 
 }) {
+
+  const { colors: C } = useTheme();
+
+  const s = useUIStyles();
 
   const progress = useRef(
     new Animated.Value(0)
@@ -629,13 +727,21 @@ export function Bar({
     }
 
     const animation = Animated.timing(
+
       progress,
+
       {
+
         toValue: safeValue,
+
         duration: 650,
+
         easing: Easing.out(Easing.cubic),
+
         useNativeDriver: false,
+
       }
+
     );
 
     animation.start();
@@ -671,32 +777,50 @@ export function Bar({
       accessibilityRole="progressbar"
 
       accessibilityValue={{
+
         min: 0,
+
         max: 100,
+
         now: safeValue,
+
       }}
 
     >
 
       <Animated.View
+
         style={[
+
           s.fill,
+
           {
+
             width,
-            backgroundColor: color,
+
+            backgroundColor:
+              color ?? C.primary,
+
           },
+
         ]}
+
       />
 
       {target != null && (
 
         <View
+
           style={[
+
             s.tick,
+
             {
               left: `${safeTarget}%`,
             },
+
           ]}
+
         />
 
       )}
@@ -707,7 +831,6 @@ export function Bar({
 
 }
 
-
 // ======================================================
 // ANIMATED ATTENDANCE RING
 // ======================================================
@@ -715,20 +838,26 @@ export function Bar({
 const AnimatedCircle =
   Animated.createAnimatedComponent(Circle);
 
-
 export function AttendanceRing({
 
   value = 0,
+
   size = 130,
+
   thickness = 11,
-  color = C.primary,
+
+  color,
+
   children,
 
 }) {
 
+  const { colors: C } = useTheme();
+
   const radius = (size - thickness) / 2;
 
-  const circumference = 2 * Math.PI * radius;
+  const circumference =
+    2 * Math.PI * radius;
 
   const center = size / 2;
 
@@ -757,13 +886,21 @@ export function AttendanceRing({
     }
 
     const animation = Animated.timing(
+
       progress,
+
       {
+
         toValue: safeValue,
+
         duration: 850,
+
         easing: Easing.out(Easing.cubic),
+
         useNativeDriver: false,
+
       }
+
     );
 
     animation.start();
@@ -785,12 +922,19 @@ export function AttendanceRing({
   return (
 
     <View
+
       style={{
+
         width: size,
+
         height: size,
+
         alignItems: 'center',
+
         justifyContent: 'center',
+
       }}
+
     >
 
       <Svg
@@ -827,7 +971,7 @@ export function AttendanceRing({
 
           r={radius}
 
-          stroke={color}
+          stroke={color ?? C.primary}
 
           strokeWidth={thickness}
 
@@ -835,9 +979,10 @@ export function AttendanceRing({
 
           strokeLinecap="round"
 
-          strokeDasharray={
-            [circumference, circumference]
-          }
+          strokeDasharray={[
+            circumference,
+            circumference,
+          ]}
 
           strokeDashoffset={offset}
 
@@ -859,7 +1004,6 @@ export function AttendanceRing({
 
 }
 
-
 // ======================================================
 // ANIMATED NUMBER
 // ======================================================
@@ -867,18 +1011,28 @@ export function AttendanceRing({
 export function CountUp({
 
   value = 0,
+
   decimals = 0,
+
   suffix = '',
+
   duration = 650,
-  color = C.text,
+
+  color,
+
   size = 36,
+
   style,
 
 }) {
 
-  const numericValue = Number(value) || 0;
+  const { colors: C } = useTheme();
 
-  const [display, setDisplay] = useState(0);
+  const numericValue =
+    Number(value) || 0;
+
+  const [display, setDisplay] =
+    useState(0);
 
   const counter = useRef(
     new Animated.Value(0)
@@ -919,20 +1073,33 @@ export function CountUp({
     }
 
     const animation = Animated.timing(
+
       counter,
+
       {
+
         toValue: numericValue,
+
         duration,
+
         easing: Easing.out(Easing.cubic),
+
         useNativeDriver: false,
+
       }
+
     );
 
     animation.start();
 
     return () => animation.stop();
 
-  }, [numericValue, duration, reduced, counter]);
+  }, [
+    numericValue,
+    duration,
+    reduced,
+    counter,
+  ]);
 
   return (
 
@@ -942,14 +1109,20 @@ export function CountUp({
 
       weight="bold"
 
-      color={color}
+      color={color ?? C.text}
 
       style={[
+
         {
+
           letterSpacing: -1.3,
+
           fontVariant: ['tabular-nums'],
+
         },
+
         style,
+
       ]}
 
     >
@@ -962,7 +1135,6 @@ export function CountUp({
 
 }
 
-
 // ======================================================
 // STATUS PILL
 // ======================================================
@@ -970,18 +1142,29 @@ export function CountUp({
 export function Pill({
 
   text,
-  color = C.muted,
+
+  color,
+
   style,
 
 }) {
 
+  const { colors: C } = useTheme();
+
+  const s = useUIStyles();
+
   return (
 
     <View
+
       style={[
+
         s.pill,
+
         style,
+
       ]}
+
     >
 
       <NovaText
@@ -990,7 +1173,7 @@ export function Pill({
 
         weight="semibold"
 
-        color={color}
+        color={color ?? C.muted}
 
       >
 
@@ -1004,7 +1187,6 @@ export function Pill({
 
 }
 
-
 // ======================================================
 // STATISTIC
 // ======================================================
@@ -1012,10 +1194,14 @@ export function Pill({
 export function Stat({
 
   label,
+
   value,
-  color = C.text,
+
+  color,
 
 }) {
+
+  const { colors: C } = useTheme();
 
   return (
 
@@ -1027,11 +1213,14 @@ export function Stat({
 
         weight="bold"
 
-        color={color}
+        color={color ?? C.text}
 
         style={{
+
           letterSpacing: -1,
+
           fontVariant: ['tabular-nums'],
+
         }}
 
       >
@@ -1060,7 +1249,6 @@ export function Stat({
 
 }
 
-
 // ======================================================
 // SCREEN ENTRY ANIMATION
 // ======================================================
@@ -1068,7 +1256,9 @@ export function Stat({
 export function FadeIn({
 
   children,
+
   delay = 0,
+
   style,
 
 }) {
@@ -1090,14 +1280,23 @@ export function FadeIn({
     }
 
     const animation = Animated.timing(
+
       progress,
+
       {
+
         toValue: 1,
+
         delay,
+
         duration: 320,
+
         easing: Easing.out(Easing.cubic),
+
         useNativeDriver: true,
+
       }
+
     );
 
     animation.start();
@@ -1117,13 +1316,21 @@ export function FadeIn({
   return (
 
     <Animated.View
+
       style={[
+
         style,
+
         {
+
           opacity: progress,
+
           transform: [{ translateY }],
+
         },
+
       ]}
+
     >
 
       {children}
@@ -1134,6 +1341,246 @@ export function FadeIn({
 
 }
 
+// ======================================================
+// DARK MODE TOGGLE
+// Ready to place inside the Profile screen.
+// ======================================================
+
+export function AppearanceToggle({
+
+  style,
+
+}) {
+
+  const {
+
+    colors: C,
+
+    isDark,
+
+    preference,
+
+    ready,
+
+    storageError,
+
+    setAppearance,
+
+    followSystem,
+
+  } = useTheme();
+
+  const s = useUIStyles();
+
+  return (
+
+    <View style={[s.appearanceCard, style]}>
+
+      <View style={s.appearanceRow}>
+
+        <View style={s.appearanceIcon}>
+
+          <Ionicons
+
+            name={
+              isDark
+                ? 'moon-outline'
+                : 'sunny-outline'
+            }
+
+            size={22}
+
+            color={C.primary}
+
+          />
+
+        </View>
+
+        <View style={s.appearanceInfo}>
+
+          <NovaText
+
+            size={15}
+
+            weight="semibold"
+
+          >
+
+            Dark mode
+
+          </NovaText>
+
+          <NovaText
+
+            size={12}
+
+            color={C.muted}
+
+          >
+
+            {isDark
+              ? 'Dark appearance enabled'
+              : 'Light appearance enabled'}
+
+          </NovaText>
+
+        </View>
+
+        <Switch
+
+          accessibilityLabel="Dark mode"
+
+          disabled={!ready}
+
+          value={isDark}
+
+          onValueChange={value => {
+
+            haptic.selection();
+
+            setAppearance(
+              value ? 'dark' : 'light'
+            );
+
+          }}
+
+          trackColor={{
+
+            false: C.switchTrack,
+
+            true: C.switchActive,
+
+          }}
+
+          thumbColor={C.switchThumb}
+
+          ios_backgroundColor={C.switchTrack}
+
+        />
+
+      </View>
+
+      <View style={s.appearanceDivider} />
+
+      <Pressable
+
+        accessibilityRole="radio"
+
+        accessibilityState={{
+
+          checked: preference === 'system',
+
+          disabled: !ready,
+
+        }}
+
+        disabled={!ready}
+
+        onPress={() => {
+
+          haptic.selection();
+
+          followSystem();
+
+        }}
+
+        style={s.systemRow}
+
+      >
+
+        <View style={s.appearanceIcon}>
+
+          <Ionicons
+
+            name="phone-portrait-outline"
+
+            size={21}
+
+            color={C.primary}
+
+          />
+
+        </View>
+
+        <View style={s.appearanceInfo}>
+
+          <NovaText
+
+            size={14}
+
+            weight="semibold"
+
+          >
+
+            System appearance
+
+          </NovaText>
+
+          <NovaText
+
+            size={11}
+
+            color={C.muted}
+
+          >
+
+            Match your device settings
+
+          </NovaText>
+
+        </View>
+
+        <Ionicons
+
+          name={
+
+            preference === 'system'
+
+              ? 'checkmark-circle'
+
+              : 'ellipse-outline'
+
+          }
+
+          color={
+
+            preference === 'system'
+
+              ? C.primary
+
+              : C.muted
+
+          }
+
+          size={23}
+
+        />
+
+      </Pressable>
+
+      {!!storageError && (
+
+        <NovaText
+
+          size={11}
+
+          color={C.red}
+
+          style={{ marginTop: 8 }}
+
+        >
+
+          {storageError}
+
+        </NovaText>
+
+      )}
+
+    </View>
+
+  );
+
+}
 
 // ======================================================
 // NOVA LOADING EXPERIENCE
@@ -1144,6 +1591,10 @@ export function Awakening({
   text = 'Getting things ready…',
 
 }) {
+
+  const { colors: C } = useTheme();
+
+  const s = useUIStyles();
 
   const rotation = useRef(
     new Animated.Value(0)
@@ -1252,21 +1703,31 @@ export function Awakening({
     <View style={s.loadingContainer}>
 
       <Animated.View
+
         style={[
+
           s.loadingIcon,
+
           {
             transform: [{ scale }],
           },
+
         ]}
+
       >
 
         <Animated.View
+
           style={[
+
             StyleSheet.absoluteFill,
+
             {
               transform: [{ rotate }],
             },
+
           ]}
+
         >
 
           <Svg width={132} height={132}>
@@ -1276,13 +1737,19 @@ export function Awakening({
               <SvgGradient id="novaLoader">
 
                 <Stop
+
                   offset="0"
+
                   stopColor={C.lavenderDeep}
+
                 />
 
                 <Stop
+
                   offset="1"
+
                   stopColor={C.primary}
+
                 />
 
               </SvgGradient>
@@ -1379,199 +1846,280 @@ export function Awakening({
 
 }
 
-
 // ======================================================
-// STYLES
+// REACTIVE STYLE FACTORY
 // ======================================================
 
-const s = StyleSheet.create({
+function createStyles(C, isDark) {
 
-  background: {
+  return StyleSheet.create({
 
-    flex: 1,
+    background: {
 
-    backgroundColor: C.bg,
+      flex: 1,
 
-    overflow: 'hidden',
+      backgroundColor: C.bg,
 
-  },
+      overflow: 'hidden',
 
-  decorativeTop: {
+    },
 
-    position: 'absolute',
+    decorativeTop: {
 
-    width: 310,
+      position: 'absolute',
 
-    height: 310,
+      width: 310,
 
-    borderRadius: 155,
+      height: 310,
 
-    backgroundColor: '#E1DBFF',
+      borderRadius: 155,
 
-    opacity: 0.48,
+      backgroundColor: '#E1DBFF',
 
-    top: -180,
+      opacity: 0.48,
 
-    right: -90,
+      top: -180,
 
-  },
+      right: -90,
 
-  decorativeBottom: {
+    },
 
-    position: 'absolute',
+    decorativeBottom: {
 
-    width: 280,
+      position: 'absolute',
 
-    height: 280,
+      width: 280,
 
-    borderRadius: 140,
+      height: 280,
 
-    backgroundColor: '#ECE8FF',
+      borderRadius: 140,
 
-    bottom: -180,
+      backgroundColor: '#ECE8FF',
 
-    left: -120,
+      bottom: -180,
 
-  },
+      left: -120,
 
-  panel: {
+    },
 
-    backgroundColor: C.panel,
+    panel: {
 
-    borderColor: C.line,
+      backgroundColor: C.panel,
 
-    borderWidth: 1,
+      borderColor: C.line,
 
-    borderRadius: R.card,
+      borderWidth: 1,
 
-    padding: 20,
+      borderRadius: R.card,
 
-    ...shadow(1),
+      padding: 20,
 
-  },
+      ...shadow(1, isDark),
 
-  gradientCard: {
+    },
 
-    borderRadius: R.card,
+    gradientCard: {
 
-    padding: 20,
+      borderRadius: R.card,
 
-    overflow: 'hidden',
+      padding: 20,
 
-  },
+      overflow: 'hidden',
 
-  btn: {
+    },
 
-    minHeight: 54,
+    btn: {
 
-    borderRadius: R.pill,
+      minHeight: 54,
 
-    paddingVertical: 16,
+      borderRadius: R.pill,
 
-    paddingHorizontal: 22,
+      paddingVertical: 16,
 
-    alignItems: 'center',
+      paddingHorizontal: 22,
 
-    justifyContent: 'center',
+      alignItems: 'center',
 
-  },
+      justifyContent: 'center',
 
-  btnSoft: {
+    },
 
-    backgroundColor: C.lavender,
+    btnSoft: {
 
-    borderWidth: 1,
+      backgroundColor: C.lavender,
 
-    borderColor: C.line,
+      borderWidth: 1,
 
-  },
+      borderColor: C.line,
 
-  track: {
+    },
 
-    height: 7,
+    track: {
 
-    borderRadius: R.pill,
+      height: 7,
 
-    backgroundColor: C.track,
+      borderRadius: R.pill,
 
-    overflow: 'visible',
+      backgroundColor: C.track,
 
-  },
+      overflow: 'visible',
 
-  fill: {
+    },
 
-    height: 7,
+    fill: {
 
-    borderRadius: R.pill,
+      height: 7,
 
-  },
+      borderRadius: R.pill,
 
-  tick: {
+    },
 
-    position: 'absolute',
+    tick: {
 
-    top: -3,
+      position: 'absolute',
 
-    width: 2,
+      top: -3,
 
-    height: 13,
+      width: 2,
 
-    borderRadius: 1,
+      height: 13,
 
-    backgroundColor: C.text,
+      borderRadius: 1,
 
-    opacity: 0.55,
+      backgroundColor: C.text,
 
-  },
+      opacity: 0.55,
 
-  pill: {
+    },
 
-    backgroundColor: C.lavenderSoft,
+    pill: {
 
-    borderRadius: R.pill,
+      backgroundColor: C.lavenderSoft,
 
-    paddingHorizontal: 13,
+      borderRadius: R.pill,
 
-    paddingVertical: 7,
+      paddingHorizontal: 13,
 
-    alignSelf: 'flex-start',
+      paddingVertical: 7,
 
-  },
+      alignSelf: 'flex-start',
 
-  loadingContainer: {
+    },
 
-    flex: 1,
+    loadingContainer: {
 
-    alignItems: 'center',
+      flex: 1,
 
-    justifyContent: 'center',
+      alignItems: 'center',
 
-    gap: 16,
+      justifyContent: 'center',
 
-    paddingHorizontal: 32,
+      gap: 16,
 
-  },
+      paddingHorizontal: 32,
 
-  loadingIcon: {
+    },
 
-    width: 132,
+    loadingIcon: {
 
-    height: 132,
+      width: 132,
 
-    alignItems: 'center',
+      height: 132,
 
-    justifyContent: 'center',
+      alignItems: 'center',
 
-    marginBottom: 12,
+      justifyContent: 'center',
 
-  },
+      marginBottom: 12,
 
-  loadingText: {
+    },
 
-    textAlign: 'center',
+    loadingText: {
 
-    lineHeight: 23,
+      textAlign: 'center',
 
-  },
+      lineHeight: 23,
 
-});
+    },
+
+    // ==================================================
+    // APPEARANCE SETTINGS
+    // ==================================================
+
+    appearanceCard: {
+
+      backgroundColor: C.surface,
+
+      borderColor: C.line,
+
+      borderWidth: 1,
+
+      borderRadius: R.large,
+
+      paddingHorizontal: 15,
+
+      paddingVertical: 8,
+
+    },
+
+    appearanceRow: {
+
+      flexDirection: 'row',
+
+      alignItems: 'center',
+
+      minHeight: 70,
+
+      gap: 12,
+
+    },
+
+    appearanceIcon: {
+
+      width: 40,
+
+      height: 40,
+
+      borderRadius: 13,
+
+      backgroundColor: C.primarySoft,
+
+      alignItems: 'center',
+
+      justifyContent: 'center',
+
+    },
+
+    appearanceInfo: {
+
+      flex: 1,
+
+      gap: 5,
+
+    },
+
+    appearanceDivider: {
+
+      height: StyleSheet.hairlineWidth,
+
+      backgroundColor: C.divider,
+
+      marginLeft: 52,
+
+    },
+
+    systemRow: {
+
+      flexDirection: 'row',
+
+      alignItems: 'center',
+
+      minHeight: 68,
+
+      gap: 12,
+
+    },
+
+  });
+
+}
